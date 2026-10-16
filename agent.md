@@ -73,3 +73,12 @@
 - 当前codex/m3-player功能24d2980按既有Debug arm64/ad-hoc方式构建成功，复制到build/Lingoholism.app并strict签名校验后才删除11个旧bundle。未删除整个缓存目录，建立build/QA/供未来使用。
 - 验证磁盘范围只余固定App，词典存在、Mach-O arm64、原生UI启动首页通过；清理不改功能代码/密钥/用户库/R2-Tools/设计包或/Applications。不重跑功能测试，没有构建/清理错误。
 - Launchpad刷新延迟未实测，不宣称旧图标已即时消失；不重置Dock。仅当前分支提交，不合并main、不建PR、不进入M4。
+
+
+## 2026-10-16 · M3 修复轮1 控制条与字幕样式
+
+- 仅改PlayerPage UI与QACapture隔离截图：按钮36–40/主按钮44–48pt、图标20/24pt，自适应倍速/音量宽度，保持九项顺序；播客左列最小500pt。自绘frame/background与contentShape一致。
+- 视频/播客共用两语言选择按钮，原AppModel偏好键和E/C状态不变；字幕入口用同尺寸Button+原生Popover，内部同选择按钮。未改PlaybackCoordinator、统计/进度/字幕解析或用户字幕。
+- 错误/处理：系统Menu吞掉label尺寸样式导致字幕入口偏小，改Button弹出层并实际点选验证。全屏最后走查CUA报noWindowsAvailable，记录未验证而不冒充通过。
+- Debug/Release编译、原18测试零失败；两尺寸两页面四态16张+4控制特写本机截图。正式GUI共用音频控制上一/下一句、±15、播放暂停、倍速/音量通过，主按钮内边缘坐标命中。字幕四态、Popover、E/C、设置回读通过，测试前双off偏好已恢复。视频所有鼠标点/全屏完整操作未验收，详见Docs/M3-UI-Fix.md。
+- 固定入口整体替换后签名校验，只留build/Lingoholism.app；无里程碑副本，不改功能代码以外的现有模块、不合并main、不建PR、不进M4。

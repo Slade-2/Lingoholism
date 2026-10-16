@@ -16,9 +16,10 @@ struct PlayerPage: View {
                             ContentArtwork(item:item).frame(width:LingoLayout.podcastArtworkSize,height:LingoLayout.podcastArtworkSize)
                             Text(item.title).font(LingoTypography.pageTitle).lineLimit(2)
                             PlaybackControls(coordinator:model.playback)
+                            SubtitlePreferences()
                             SubtitleOverlay(coordinator:model.playback)
                             NotesPanel(coordinator:model.playback)
-                        }.padding(LingoSpacing.s6) }.frame(maxWidth:.infinity)
+                        }.padding(LingoSpacing.s6) }.frame(minWidth:500,maxWidth:.infinity)
                         TranscriptView(coordinator:model.playback).frame(maxWidth:.infinity)
                     } else {
                         VStack(alignment:.leading,spacing:LingoSpacing.s3) {
@@ -66,31 +67,63 @@ struct PlaybackControls: View {
     @ObservedObject private var clock: PlaybackClock
     @State private var scrubbing=false
     @State private var target=0.0
+    @State private var subtitleMenu=false
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
     var body: some View {
         VStack(spacing:LingoSpacing.s2) {
             HStack { Text(Self.time(clock.position)).monospacedDigit();Slider(value:Binding(get:{ scrubbing ? target : clock.position },set:{ target=$0 }),in:0...max(1,clock.duration),onEditingChanged:{ editing in scrubbing=editing;if !editing { coordinator.seek(target) } }).accessibilityLabel("播放进度");Text(Self.time(clock.duration)).monospacedDigit() }
-            HStack(spacing:LingoSpacing.s2) {
-                control("上一句","backward.end") { coordinator.sentence(-1) }
-                control("后退15秒","gobackward.15") { coordinator.seek(clock.position-15) }
-                control(clock.playing ? "暂停" : "播放",clock.playing ? "pause.fill" : "play.fill") { coordinator.toggle() }
-                control("前进15秒","goforward.15") { coordinator.seek(clock.position+15) }
-                control("下一句","forward.end") { coordinator.sentence(1) }
-                Picker("速度",selection:$coordinator.rate) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag(Float($0)) } }.labelsHidden().frame(width:85).accessibilityLabel("播放速度")
-                Slider(value:Binding(get:{ Double(coordinator.player.volume) },set:{ coordinator.player.volume=Float($0) }),in:0...1).frame(maxWidth:70).accessibilityLabel("音量")
-                Menu { SubtitlePreferences() } label: { Image(systemName:"captions.bubble") }.accessibilityLabel("字幕开关")
-                control("全屏","arrow.up.left.and.arrow.down.right") { (NSApp.keyWindow ?? NSApp.mainWindow)?.toggleFullScreen(nil) }
-            }
+            GeometryReader { geometry in
+                controlRow(compact:geometry.size.width<640)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity)
+            }.frame(height:LingoSpacing.s12)
         }.font(LingoTypography.supporting)
     }
-    private func control(_ label: String,_ symbol: String,action: @escaping () -> Void) -> some View { Button(action:action) { Image(systemName:symbol).frame(minWidth:24,minHeight:28).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(label).help(label) }
+    private func controlRow(compact: Bool) -> some View {
+        let size: CGFloat=compact ? 36 : LingoSpacing.s10
+        return HStack(spacing:LingoSpacing.s1) {
+            control("上一句","backward.end",size:size) { coordinator.sentence(-1) }
+            control("后退15秒","gobackward.15",size:size) { coordinator.seek(clock.position-15) }
+            control(clock.playing ? "暂停" : "播放",clock.playing ? "pause.fill" : "play.fill",size:compact ? 44 : LingoSpacing.s12,primary:true) { coordinator.toggle() }
+            control("前进15秒","goforward.15",size:size) { coordinator.seek(clock.position+15) }
+            control("下一句","forward.end",size:size) { coordinator.sentence(1) }
+            Picker("速度",selection:$coordinator.rate) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag(Float($0)) } }
+                .labelsHidden().controlSize(.large).font(.system(size:14,weight:.medium)).frame(width:compact ? 80 : 96,height:size).accessibilityLabel("播放速度")
+            Slider(value:Binding(get:{ Double(coordinator.player.volume) },set:{ coordinator.player.volume=Float($0) }),in:0...1)
+                .controlSize(.large).frame(width:compact ? 64 : 100,height:size).accessibilityLabel("音量")
+            Button { subtitleMenu.toggle() } label: {
+                Text("字幕").font(.system(size:14,weight:.semibold)).frame(width:size,height:size)
+                    .foregroundStyle(LingoColors.textPrimary).background(LingoColors.surfaceSubtle)
+                    .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("字幕开关")
+                .popover(isPresented:$subtitleMenu,arrowEdge:.bottom) { SubtitlePreferences().padding(LingoSpacing.s4) }
+            control("全屏","arrow.up.left.and.arrow.down.right",size:size) { (NSApp.keyWindow ?? NSApp.mainWindow)?.toggleFullScreen(nil) }
+        }
+    }
+    private func control(_ label: String,_ symbol: String,size: CGFloat,primary: Bool=false,action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.system(size:primary ? 24 : 20,weight:.medium))
+                .frame(width:size,height:size).foregroundStyle(primary ? LingoColors.surface : LingoColors.textPrimary)
+                .background(primary ? LingoColors.brandSolid : LingoColors.surfaceSubtle)
+                .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(label).help(label)
+    }
     static func time(_ seconds: Double) -> String { String(format:"%d:%02d",Int(max(0,seconds))/60,Int(max(0,seconds))%60) }
 }
 struct SubtitlePreferences: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Toggle("英文字幕",isOn:$model.english).onChange(of:model.english) { _,v in model.savePreference("subtitle.en",String(v)) }
-        Toggle("中文字幕",isOn:$model.chinese).onChange(of:model.chinese) { _,v in model.savePreference("subtitle.zh",String(v)) }
+        HStack(spacing:LingoSpacing.s2) {
+            language("英文字幕",enabled:model.english) { model.english.toggle();model.savePreference("subtitle.en",String(model.english)) }
+            language("中文字幕",enabled:model.chinese) { model.chinese.toggle();model.savePreference("subtitle.zh",String(model.chinese)) }
+        }
+    }
+    private func language(_ title: String,enabled: Bool,action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            Text(title).font(LingoTypography.body).padding(.horizontal,LingoSpacing.s4).frame(minHeight:36)
+                .foregroundStyle(enabled ? LingoColors.brandText : LingoColors.textSecondary)
+                .background(enabled ? LingoColors.brandSoft : LingoColors.surfaceSubtle)
+                .clipShape(Capsule()).contentShape(Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(enabled ? .isSelected : []).accessibilityValue(enabled ? "显示" : "隐藏")
     }
 }
 struct SubtitleOverlay: View {

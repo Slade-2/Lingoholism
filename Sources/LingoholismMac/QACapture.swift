@@ -144,6 +144,19 @@ import LingoCore
                     window.setContentSize(size);view.layoutSubtreeIfNeeded()
                     let prefix=String(format:"L-%02d-%@-%dx%d",index+1,route.rawValue,Int(size.width),Int(size.height))
                     try snapshot(arguments.contains("--header-only") ? (view.superview ?? view) : view,size:size,url:output.appendingPathComponent(prefix+".png"))
+                    if arguments.contains("--subtitle-states"),let item=model.selectedMedia {
+                        await model.playback.load(item,model:model)
+                        model.playback.seek(42)
+                        try await Task.sleep(for:.milliseconds(400))
+                        model.playback.clock.cueIndex=SubtitleTimeline.activeIndex(at:Int(model.playback.clock.position*1000),in:model.playback.cues)
+                        for (name,en,zh) in [("both",true,true),("english",true,false),("chinese",false,true),("neither",false,false)] {
+                            model.english=en;model.chinese=zh
+                            try await Task.sleep(for:.milliseconds(100))
+                            view.layoutSubtreeIfNeeded()
+                            try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-"+name+".png"))
+                        }
+                        model.english=true;model.chinese=true
+                    }
                     if route == .home || route == .settings,let scroll=findScroll(view),let document=scroll.documentView {
                         for fraction in route == .settings ? [0.5,1.0] : [1.0] {
                             let y=max(0,document.bounds.height-scroll.contentView.bounds.height)*fraction
