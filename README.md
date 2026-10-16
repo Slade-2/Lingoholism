@@ -1,5 +1,7 @@
 # Lingoholism Mac v1
 
+当前唯一测试入口：[build/Lingoholism.app](/Users/yuming/Documents/Codex/macos/Lingoholism/build/Lingoholism.app)。旧里程碑App已清理；QA专用App仅放build/QA/。构建后整体替换固定入口并清理其他正式App中间产物，详见[清理记录](Docs/Build-Cleanup.md)。
+
 原生 SwiftUI macOS 14+ App；本地优先、无后端。当前 M2：包含工程、设计系统、双 SQLite、ECDICT、设置及 R2/本地内容源；完整播放器尚未实现。iOS 17+ target 只有启动壳。
 
 ## 构建与启动

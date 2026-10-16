@@ -61,3 +61,15 @@
 - 用户完成R2视频上传；最终构建Keychain需用户重新允许/保存，完成后测试连接成功3条，刷新5个混排内容，R2视频双字幕读取并开始流式播放。隔离QA重编后的Keychain读失败未冒充通过，最终R2视频改正式已授权产物验证。设计包及R2-Tools未改，密钥/索引/实际素材不提交。
 
 - R2最终GUI：用户完成授权后测试连接成功3条，刷新5个内容。新R2视频双字幕加载，0.2→23.2秒推进，前进15秒后41秒，持续到78.036秒后暂停；原生截图有真实画面和字幕高亮。约46秒片头与对白字幕存在可能源时间轴偏差，人工同步未验收，不自动改用户文件；见交付风险。全部播放已暂停。
+
+
+## 构建交付永久规范
+
+每轮只保留build/Lingoholism.app作为唯一最新正式测试入口；新构建经验证后整体替换该bundle，禁止再产出或保留带里程碑后缀的App副本。构建期间DerivedData生成的其他正式App中间bundle在交付前删除。QA专用App统一放build/QA/，不与正式构建混放；iOS构建验收后不保留App副本。只清理本项目归属明确的构建产物，绝不碰/Applications用户安装App及其他项目。
+
+## 2026-10-16 · 构建产物清理
+
+- 用户明确要求执行build-cleanup.md后，先盘点build/及项目DerivedData的11个Lingo*.app，完整路径/EDT修改时间记录Docs/Build-Cleanup.md；核对全部为本项目macOS/iOS/QA bundle ID。
+- 当前codex/m3-player功能24d2980按既有Debug arm64/ad-hoc方式构建成功，复制到build/Lingoholism.app并strict签名校验后才删除11个旧bundle。未删除整个缓存目录，建立build/QA/供未来使用。
+- 验证磁盘范围只余固定App，词典存在、Mach-O arm64、原生UI启动首页通过；清理不改功能代码/密钥/用户库/R2-Tools/设计包或/Applications。不重跑功能测试，没有构建/清理错误。
+- Launchpad刷新延迟未实测，不宣称旧图标已即时消失；不重置Dock。仅当前分支提交，不合并main、不建PR、不进入M4。
