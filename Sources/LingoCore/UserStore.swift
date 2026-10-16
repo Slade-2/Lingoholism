@@ -6,7 +6,7 @@ public final class UserStore {
         database = try SQLiteDatabase(url: url)
         try database.transaction {
             for sql in Self.schema { try database.execute(sql) }
-            try database.execute("PRAGMA user_version = 1")
+            try database.execute("PRAGMA user_version = 2")
         }
     }
     public func setting(_ key: String) throws -> String? {
@@ -29,9 +29,56 @@ public final class UserStore {
             guard let day = row["day"], let value = Double(row["seconds"] ?? "") else { return nil }; return (day,value)
         })
     }
+    public func folderBookmarks() throws -> [Data] {
+        try database.rows("SELECT CAST(bookmark AS TEXT) AS data FROM local_folders").compactMap { $0["data"].flatMap { Data(base64Encoded:$0) } }
+    }
+    public func saveFolder(bookmark: Data,pathIdentity: String) throws {
+        let now=ISO8601DateFormatter().string(from:Date())
+        try database.execute("INSERT INTO local_folders (id,created_at,updated_at,path_hash,bookmark) VALUES (?,?,?,?,CAST(? AS BLOB)) ON CONFLICT(path_hash) DO UPDATE SET bookmark=excluded.bookmark,updated_at=excluded.updated_at",[UUID().uuidString,now,now,pathIdentity,bookmark.base64EncodedString()])
+    }
+    public func localContent() throws -> [ContentItem] {
+        try database.rows("SELECT *,CAST(bookmark AS TEXT) AS bookmark_text,CAST(folder_bookmark AS TEXT) AS folder_text FROM local_media").compactMap { row in
+            guard let id=row["id"],let kind=LibraryItem.Kind(rawValue:row["type"] ?? "") else { return nil }
+            return ContentItem(id:id,title:row["title"] ?? "",kind:kind,source:.local,addedAt:row["created_at"] ?? "",mediaKey:"",englishKey:row["subtitle_en_bookmark"],chineseKey:row["subtitle_zh_bookmark"],coverPath:row["cover_path"],durationMs:row["duration_ms"].flatMap(Int.init),difficulty:row["difficulty"],category:row["category"],bookmark:row["bookmark_text"].flatMap { Data(base64Encoded:$0) },folderBookmark:row["folder_text"].flatMap { Data(base64Encoded:$0) })
+        }
+    }
+    public func saveLocal(_ item: ContentItem) throws {
+        guard item.source == .local,UUID(uuidString:item.id) != nil,let bookmark=item.bookmark else { throw LingoError.message("本地媒体记录无效。") }
+        let now=ISO8601DateFormatter().string(from:Date())
+        try database.execute("INSERT INTO local_media (id,created_at,updated_at,title,type,bookmark,folder_bookmark,subtitle_en_bookmark,subtitle_zh_bookmark,cover_path,duration_ms,difficulty,category) VALUES (?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB),?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,title=excluded.title,bookmark=excluded.bookmark,folder_bookmark=excluded.folder_bookmark,subtitle_en_bookmark=excluded.subtitle_en_bookmark,subtitle_zh_bookmark=excluded.subtitle_zh_bookmark,cover_path=excluded.cover_path,duration_ms=excluded.duration_ms,difficulty=excluded.difficulty,category=excluded.category",[item.id,item.addedAt,now,item.title,item.kind.rawValue,bookmark.base64EncodedString(),item.folderBookmark?.base64EncodedString(),item.englishKey,item.chineseKey,item.coverPath,item.durationMs.map(String.init),item.difficulty,item.category])
+        if let duration=item.durationMs { try setDuration(mediaID:item.id,milliseconds:duration) }
+    }
+    public func removeLocal(id: String) throws {
+        try database.transaction {
+            try database.execute("DELETE FROM local_media WHERE id=?",[id])
+            try database.execute("DELETE FROM playback_progress WHERE media_id=?",[id])
+        }
+        // Daily learning time, notes and vocabulary source IDs remain as historical learning records.
+    }
+    public func setDuration(mediaID: String,milliseconds: Int) throws {
+        guard milliseconds>0 else { return }
+        let now=ISO8601DateFormatter().string(from:Date())
+        try database.execute("INSERT INTO playback_progress (id,created_at,updated_at,media_id,duration_ms) VALUES (?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET duration_ms=excluded.duration_ms,updated_at=excluded.updated_at",[UUID().uuidString,now,now,mediaID,String(milliseconds)])
+    }
+    public func decorate(_ items: [ContentItem],now: Date = Date(),calendar: Calendar = .current) throws -> [ContentItem] {
+        let progress=try database.rows("SELECT * FROM playback_progress")
+        let start=calendar.dateInterval(of:.weekOfYear,for:now)!.start
+        let formatter=DateFormatter();formatter.calendar=calendar;formatter.timeZone=calendar.timeZone;formatter.dateFormat="yyyy-MM-dd"
+        let week=try database.rows("SELECT media_id,SUM(seconds) AS seconds FROM playback_daily WHERE day>=? AND day<=? GROUP BY media_id",[formatter.string(from:start),formatter.string(from:now)])
+        return items.map { original in
+            var item=original
+            if let row=progress.first(where: { $0["media_id"] == item.id }) {
+                item.positionMs=Int(row["position_ms"] ?? "0") ?? 0;item.completed=row["completed"] == "1";item.lastPlayed=row["last_played_at"]
+                if let duration=row["duration_ms"].flatMap(Int.init) { item.durationMs=duration }
+            }
+            item.weekSeconds=Double(week.first(where: { $0["media_id"] == item.id })?["seconds"] ?? "0") ?? 0
+            return item
+        }
+    }
     public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","playback.speed","lookup.pause","transcript.follow","review.reminder"]
     private static let identity = "id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL"
     private static let schema = [
+        "CREATE TABLE IF NOT EXISTS local_folders (\(identity), path_hash TEXT NOT NULL UNIQUE, bookmark BLOB NOT NULL)",
         "CREATE TABLE IF NOT EXISTS local_media (\(identity), title TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN ('video','audio')), bookmark BLOB NOT NULL, folder_bookmark BLOB, subtitle_en_bookmark BLOB, subtitle_zh_bookmark BLOB, cover_path TEXT, duration_ms INTEGER, difficulty TEXT, category TEXT, missing INTEGER NOT NULL DEFAULT 0)",
         "CREATE TABLE IF NOT EXISTS playback_progress (\(identity), media_id TEXT NOT NULL UNIQUE, position_ms INTEGER NOT NULL DEFAULT 0 CHECK(position_ms>=0), duration_ms INTEGER, completed INTEGER NOT NULL DEFAULT 0, last_played_at TEXT)",
         "CREATE TABLE IF NOT EXISTS playback_daily (\(identity), media_id TEXT NOT NULL, day TEXT NOT NULL, seconds REAL NOT NULL CHECK(seconds>=0), UNIQUE(media_id,day))",

@@ -36,8 +36,16 @@ enum Route: String, CaseIterable, Identifiable {
     @Published var savedSecret=false
     @Published var savedDeepSeek=false
     @Published var dictionaryVersion="未安装"
-    @Published var mediaItems: [LingoCore.LibraryItem]=[]
-    let repository: MediaRepository=EmptyMediaRepository()
+    @Published var mediaItems: [ContentItem]=[]
+    @Published var contentError: String?
+    @Published var contentErrorIsLocal=false
+    @Published var contentLoading=false
+    @Published var importing=false
+    @Published var cachedIndex=false
+    @Published var selectedMedia: ContentItem?
+    var contentCache: IndexCache?
+    var remoteIndex: LibraryIndex?
+    var contentStarted=false
     private let dataDirectory: URL?
     private let dictionaryURL: URL?
     private(set) var store: UserStore?
@@ -55,7 +63,7 @@ enum Route: String, CaseIterable, Identifiable {
             let directory=try dataDirectory ?? FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("com.slade2.Lingoholism.v1",isDirectory:true)
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
             store=try UserStore(url:directory.appendingPathComponent("user.sqlite"))
-            mediaItems=try repository.allItems()
+            contentCache=try IndexCache(directory:directory.appendingPathComponent("ContentCache"))
             endpoint=try store?.setting("r2.endpoint") ?? ""
             bucket=try store?.setting("r2.bucket") ?? "media"
             english=try store?.setting("subtitle.en") != "false"
@@ -73,9 +81,16 @@ enum Route: String, CaseIterable, Identifiable {
                 catch { dictionary=nil; dictionaryVersion="不可用"; persistenceError="词典暂时无法打开，请重新构建词典。" }
             }
             // QA capture never reads real secrets or user data.
-            if dataDirectory == nil {
-                do { try refreshSecretStatus() }
-                catch { persistenceError=error.localizedDescription }
+            do { try loadContentCache() }
+            catch { remoteIndex=nil;cachedIndex=false;contentError="索引缓存无法读取，请刷新重新获取。" }
+            try rebuildContent()
+            if dataDirectory == nil && endpoint.isEmpty {
+                Task {
+                    do {
+                        let secrets=try await KeychainReader.load()
+                        savedAccess = !secrets.accessKeyID.isEmpty; savedSecret = !secrets.secretAccessKey.isEmpty; savedDeepSeek = !secrets.deepSeekKey.isEmpty
+                    } catch { persistenceError="Keychain 暂时无法读取，请在设置中重试。" }
+                }
             }
         } catch { startupError=error.localizedDescription }
     }
@@ -102,6 +117,7 @@ enum Route: String, CaseIterable, Identifiable {
         if !clearR2 {
             try store.setSetting("r2.endpoint",value:endpoint)
             try store.setSetting("r2.bucket",value:bucket)
+            try loadContentCache();try rebuildContent()
         }
         try refreshSecretStatus()
     }

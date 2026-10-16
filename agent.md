@@ -23,3 +23,14 @@
 - 不改其他页面布局、不进入 M2。QA 工具同步原生 fullSizeContentView 头部并支持只截图首页，截图另存 QA/M1-Fixes，不覆盖 M1 历史图。
 - 验证原有12测试、Debug/Release编译；隔离QA六行×五点共30次导航通过，Chip/主按钮/搜索边缘通过，原生全屏进入与Esc退出通过。详见 Docs/M1-Fixes.md。
 - 错误：正式 App 重编后启动阻塞在 SecItemCopyMatching，两次UI超时，sample定位；未改用户密钥或范围外服务逻辑，改用不读Keychain的原生QA壳验证。真实App现有Keychain环境、Tab完整遍历/VoiceOver、最小化/缩放及拖动位移仍待复测。
+
+## 2026-10-16 · M2 内容源
+
+- 先按本轮授权将 M1 fast-forward 到 main=84c098d，推送后回读确认，再建 codex/m2-content-sources；M2 不自行合并或建 PR。
+- 实现 R2 索引/资源缓存、来源隔离、同源离线回退/过期标注、GET签名与403重试；媒体仅读取元数据时长，不显式下载媒体；新配置阻止旧异步结果覆盖。
+- 实现本地原文件引用、选择/拖入、AVFoundation编码验证、同名字幕/封面与内嵌图/截帧、媒体/目录安全书签、独立持久目录授权、移除记录/编辑/缺失重定位。新增本 App local_folders 表，schema2，不读取旧 english_player.db。
+- 首页/资料库/播客和全局媒体搜索接真实仓储、已有进度和统计；R2难度/分类不编造；未播放不产生继续学习或本周榜单。
+- 错误处理：跨模块ContentItem需显式public init，已补；QA函数过长触发Swift类型检查超时，拆出prepareContent并拆简单条件；QA漏import LingoCore已修；Keychain等待导致同步迟迟不返回，加入异步读取/8秒等待上限和单读取在途，用户授权后真实桶读通。
+- 验证：16项测试零失败，Debug/Release与iOS空target编译通过；真实R2两条/两封面/两时长/四字幕缓存；真实本地视频+双字幕mp3及两封面隔离导入、移除保留原文件/同UUID重新关联通过；正式GUI已完成视频、目录授权与双字幕mp3导入，第二次复用目录授权；重启条目保留，正式库书签/封面回读通过；分类保存/回读后恢复，⌘K真实标题搜索选中导航、3条音频列表通过。
+- UI工具在目录面板关闭后超时，sample主线程正常事件等待；重启固定路径最终产物后恢复。重复编辑按钮AX定位歧义改截图坐标，中文typeText未插入改paste并回读恢复；拖拽/移除确认/难度Picker/缺失重定位GUI与物理断网留待复测。最终ad-hoc副本读取Keychain未成功，在线刷新需在该固定产物复测，缓存可浏览。实际素材不移动不删除，视频缺.en/.zh则诚实提示。详细交付见Docs/M2-Delivery.md。
+- 真实素材截图只放QA/Captures/M2（Git忽略），索引/用户库/签名URL/密钥不提交。设计包及R2-Tools未改。交付后等用户复测与Muse审计。

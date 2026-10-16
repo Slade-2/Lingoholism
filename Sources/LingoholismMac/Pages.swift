@@ -19,9 +19,14 @@ struct HomeView: View {
                 }.padding(LingoSpacing.s7).background(LingoColors.brandSoft.opacity(0.5)).clipShape(RoundedRectangle(cornerRadius:LingoRadius.highlight))
                 ChipBar(values:["全部","视频","播客","初级","中级","高级"],selection:$filter)
                 section("继续学习","Continue Learning")
-                StatePanel(title:"从一部喜欢的剧开始",detail:"尚无播放进度。媒体接入后，最近未完成的内容会显示在这里。",actionTitle:"查看资料库",action:{ model.route = .library })
+                ContentStatusView()
+                if model.mediaItems.contains(where: { $0.matches(filter) && $0.matches("继续学习") }) {
+                    ContentGrid(items:model.mediaItems.filter { $0.matches(filter) && $0.matches("继续学习") },minimumWidth:220)
+                } else { StatePanel(title:"从一部喜欢的剧开始",detail:"尚无未完成的播放进度。导入文件后可在资料库查看。",actionTitle:"查看资料库",action:{ model.route = .library }) }
                 section("本周热门","按本周实际播放时长排序")
-                StatePanel(title:"这一周还没有播放记录",detail:"开始学习后，这里会显示你的真实榜单。")
+                if model.mediaItems.contains(where: { $0.matches(filter) && $0.weekSeconds>0 }) {
+                    ContentGrid(items:model.mediaItems.filter { $0.matches(filter) && $0.weekSeconds>0 }.sorted { $0.weekSeconds>$1.weekSeconds },minimumWidth:220)
+                } else { StatePanel(title:"这一周还没有播放记录",detail:"榜单只按实际播放时长计算。") }
                 section("学习概览","最近 7 天")
                 HStack(alignment:.top,spacing:LingoLayout.cardGap) {
                     SurfaceCard {
@@ -29,7 +34,7 @@ struct HomeView: View {
                             Text("近 7 天学习趋势").foregroundStyle(LingoColors.textSecondary)
                             HStack(alignment:.bottom,spacing:LingoSpacing.s3) {
                                 ForEach(Array(model.stats.lastSevenDays.enumerated()),id:\.offset) { item in
-                                    VStack { Text("\(Int(item.element/60))").font(LingoTypography.caption); Rectangle().fill(LingoColors.brandSoft).frame(height:max(2,item.element/60)); Text("\(item.offset+1)").font(LingoTypography.caption) }
+                                    VStack { Text("\(Int(item.element/60))").font(LingoTypography.caption); Rectangle().fill(LingoColors.brandSoft).frame(height:max(2,60*item.element/max(1,model.stats.lastSevenDays.max() ?? 1))); Text(Calendar.current.date(byAdding:.day,value:item.offset-6,to:Date())!.formatted(.dateTime.day())).font(LingoTypography.caption) }
                                 }
                             }.frame(height:70)
                         }.frame(maxWidth:.infinity,alignment:.leading)
@@ -50,28 +55,37 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:LingoSpacing.s6) {
                 PageHeading(title:"我的资料库",subtitle:"在喜欢的故事中，积累真正用得上的英语。")
-                HStack { ChipBar(values:["全部","继续学习","视频","播客"],selection:$filter); Spacer(); Label("导入本地文件 · 后续媒体里程碑",systemImage:"plus").foregroundStyle(LingoColors.textSecondary) }
-                SurfaceCard { HStack { Image(systemName:"cloud").foregroundStyle(LingoColors.brand); VStack(alignment:.leading,spacing:LingoSpacing.s2) { Text("R2 只读内容源").font(LingoTypography.cardTitle); Text("最近同步：\(model.lastSync)").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary) }; Spacer(); Button("配置与测试") { model.route = .settings }.buttonStyle(LingoButtonStyle()) } }
-                HStack { Text("全部内容").font(LingoTypography.sectionTitle); Text("\(model.mediaItems.count) 个内容").foregroundStyle(LingoColors.textSecondary) }
-                StatePanel(title:"资料库还是空的",detail:"M1 完成基础工程与服务连接；本地导入、R2 索引缓存及播放在后续里程碑接入。",actionTitle:"配置 R2",action:{ model.route = .settings })
+                HStack { ChipBar(values:["全部","继续学习","视频","播客"],selection:$filter);Spacer();Button("导入本地文件") { model.importFiles() }.buttonStyle(LingoButtonStyle()) }
+                ContentStatusView()
+                Text("\(model.mediaItems.filter { $0.matches(filter) }.count) 个内容").font(LingoTypography.sectionTitle)
+                ContentGrid(items:model.mediaItems.filter { $0.matches(filter) })
             }.padding(LingoSpacing.s8)
+        }.onDrop(of:["public.file-url"],isTargeted:nil) { providers in
+            Task {
+                var urls: [URL]=[]
+                for provider in providers {
+                    let url: URL?=await withCheckedContinuation { continuation in _=provider.loadObject(ofClass:URL.self) { url,_ in continuation.resume(returning:url) } }
+                    if let url { urls.append(url) }
+                }
+                await model.importURLs(urls)
+            }
+            return !providers.isEmpty
         }
     }
 }
 struct PodcastsView: View {
     @EnvironmentObject var model: AppModel
+    private var audio: [ContentItem] { model.mediaItems.filter { $0.kind == .audio } }
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:LingoSpacing.s6) {
-                PageHeading(title:"播客 · Podcasts",subtitle:"随时随地，从真实声音中听懂英语。")
-                SurfaceCard {
-                    HStack(spacing:LingoSpacing.s6) {
-                        RoundedRectangle(cornerRadius:LingoRadius.card).fill(LingoColors.brandSoft).frame(width:158,height:158).overlay(Image(systemName:"headphones").font(.system(size:44)).foregroundStyle(LingoColors.brand))
-                        VStack(alignment:.leading,spacing:LingoSpacing.s3) { Text("最近在听").font(LingoTypography.caption).foregroundStyle(LingoColors.brandText); Text("还没有收听记录").font(LingoTypography.pageTitle); Text("从你的音频内容开始。这里会显示最近收听的播客。").foregroundStyle(LingoColors.textSecondary); MilestoneNotice(text:"导入音频将在媒体里程碑开放") }; Spacer()
-                    }
-                }
+                HStack { PageHeading(title:"播客 · Podcasts",subtitle:"随时随地，从真实声音中听懂英语。");Button("导入音频") { model.importFiles(audioOnly:true) }.buttonStyle(LingoButtonStyle()) }
+                ContentStatusView()
+                Text("最近在听").font(LingoTypography.sectionTitle)
+                if let recent=audio.first(where: { $0.lastPlayed != nil }) { PodcastFeatured(item:recent) }
+                else { StatePanel(title:"还没有收听记录",detail:"首次播放后，最近收听的音频会显示在这里。") }
                 Text("全部音频").font(LingoTypography.sectionTitle)
-                StatePanel(title:"暂无音频条目",detail:"音频会按最近播放或加入时间排列。",actionTitle:"查看资料库",action:{ model.route = .library })
+                PodcastEpisodeList(items:audio)
             }.padding(LingoSpacing.s8)
         }
     }
@@ -85,10 +99,10 @@ struct VideoSkeletonView: View {
         HStack(alignment:.top,spacing:0) {
             ScrollView {
                 VStack(alignment:.leading,spacing:LingoSpacing.s4) {
-                    HStack { Text("视频学习").font(LingoTypography.sectionTitle); Spacer(); Button(cinema ? "学习模式" : "影院模式") { cinema.toggle() }.buttonStyle(LingoButtonStyle()) }
+                    HStack { Text(model.selectedMedia?.title ?? "视频学习").font(LingoTypography.sectionTitle); Spacer(); Button(cinema ? "学习模式" : "影院模式") { cinema.toggle() }.buttonStyle(LingoButtonStyle()) }
                     ZStack {
                         RoundedRectangle(cornerRadius:LingoRadius.card).fill(LingoColors.textPrimary)
-                        VStack(spacing:LingoSpacing.s4) { Image(systemName:"play.rectangle").font(.system(size:44)); Text("尚未选择视频").font(LingoTypography.sectionTitle); Text("M1 页面骨架 · 播放器尚未接入").font(LingoTypography.supporting) }.foregroundStyle(LingoColors.surface)
+                        VStack(spacing:LingoSpacing.s4) { Image(systemName:"play.rectangle").font(.system(size:44)); Text(model.selectedMedia?.title ?? "尚未选择视频").font(LingoTypography.sectionTitle); Text("M1 页面骨架 · 播放器尚未接入").font(LingoTypography.supporting) }.foregroundStyle(LingoColors.surface)
                         if showWord { DictionaryCheckView().frame(width:LingoLayout.wordPopoverWidth).padding(LingoSpacing.s4) }
                     }.aspectRatio(LingoLayout.videoStageAspectRatio,contentMode:.fit)
                     HStack { Label("00:00 / --:--",systemImage:"backward.end"); Spacer(); Label("播放尚未接入",systemImage:"play.fill"); Spacer(); Text("\(model.speed,specifier:"%.2f")x") }.foregroundStyle(LingoColors.textSecondary).padding(LingoSpacing.s3).background(LingoColors.surfaceSubtle).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
@@ -140,11 +154,12 @@ struct DictionaryCheckView: View {
     }
 }
 struct AudioSkeletonView: View {
+    @EnvironmentObject var model: AppModel
     var body: some View {
         HStack(spacing:0) {
             VStack(spacing:LingoSpacing.s6) {
                 RoundedRectangle(cornerRadius:LingoRadius.card).fill(LingoColors.brandSoft).frame(width:LingoLayout.podcastArtworkSize,height:LingoLayout.podcastArtworkSize).overlay(Image(systemName:"headphones").font(.system(size:56)).foregroundStyle(LingoColors.brand))
-                Text("尚未选择音频").font(LingoTypography.pageTitle)
+                Text(model.selectedMedia?.title ?? "尚未选择音频").font(LingoTypography.pageTitle)
                 Text("无收听记录").foregroundStyle(LingoColors.textSecondary)
                 Text("00:00 / --:--").monospacedDigit()
                 MilestoneNotice(text:"共用播放、字幕与查词服务；M1 仅布局骨架。")

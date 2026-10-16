@@ -19,6 +19,7 @@ struct RootWindowView: View {
             }
         }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
             .ignoresSafeArea(.container,edges:.top)
+            .task { await model.startContent() }
             .preferredColorScheme(.light)
             .sheet(isPresented:$search) { GlobalSearchView().environmentObject(model) }
             .background(Button("") { search=true }.keyboardShortcut("k",modifiers:.command).hidden())
@@ -95,7 +96,15 @@ struct GlobalSearchView: View {
         VStack(alignment:.leading,spacing:LingoSpacing.s5) {
             HStack { Text("全局搜索").font(LingoTypography.sectionTitle); Spacer(); Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction) }
             LingoSearchField(prompt:"媒体标题或生词",text:$query).focused($focused)
-            StatePanel(title:query.isEmpty ? "资料库和词汇本还是空的" : "没有找到结果",detail:"M1 尚未接入媒体与生词写入；搜索界面不注入演示数据。")
+            if model.mediaItems.filter({ query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }).isEmpty {
+                StatePanel(title:"没有找到媒体",detail:"导入文件或刷新资料库后再搜索。")
+            } else {
+                ScrollView { VStack(alignment:.leading,spacing:LingoSpacing.s3) {
+                    ForEach(model.mediaItems.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { item in
+                        Button { model.openContent(item);dismiss() } label: { Label(item.title,systemImage:item.kind == .audio ? "headphones" : "play.rectangle").frame(maxWidth:.infinity,alignment:.leading) }.buttonStyle(LingoButtonStyle())
+                    }
+                } }.frame(maxHeight:320)
+            }
         }.padding(LingoSpacing.s6).frame(width:560).onAppear { focused=true }
     }
 }

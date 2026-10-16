@@ -14,8 +14,8 @@ public final class KeychainStore {
     private let service: String
     public init(service: String = "com.slade2.lingoholism.mac.v1") { self.service=service }
     private var query: [String: Any] { [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:"service-keys"] }
-    public func load() throws -> ServiceSecrets {
-        var q=query; q[kSecReturnData as String]=true; q[kSecMatchLimit as String]=kSecMatchLimitOne
+    public func load(allowInteraction: Bool = true) throws -> ServiceSecrets {
+        var q=query; if !allowInteraction { q[kSecUseAuthenticationUI as String]=kSecUseAuthenticationUIFail }; q[kSecReturnData as String]=true; q[kSecMatchLimit as String]=kSecMatchLimitOne
         var value: CFTypeRef?
         let status=SecItemCopyMatching(q as CFDictionary,&value)
         if status == errSecItemNotFound { return ServiceSecrets() }
@@ -38,6 +38,10 @@ public final class KeychainStore {
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
+public struct NetworkFailure: LocalizedError {
+    public let status: Int
+    public var errorDescription: String? { "服务拒绝访问（HTTP \(status)），请检查密钥和权限。" }
+}
 public enum PrivateNetwork {
     public static func get(_ url: URL, bearer: String? = nil) async throws -> Data {
         let configuration=URLSessionConfiguration.ephemeral
@@ -54,12 +58,13 @@ public enum PrivateNetwork {
             guard let http=response as? HTTPURLResponse else { throw LingoError.message("服务没有返回有效响应，请重试。") }
             switch http.statusCode {
             case 200..<300: return data
-            case 401,403: throw LingoError.message("服务拒绝访问，请检查密钥、桶权限和 Endpoint。")
+            case 401,403: throw NetworkFailure(status:http.statusCode)
             case 404: throw LingoError.message("未找到 library.json 或服务地址，请检查配置。")
             case 300..<400: throw LingoError.message("服务返回重定向；为保护密钥，请直接配置最终 HTTPS 地址。")
             default: throw LingoError.message("服务暂时不可用（HTTP \(http.statusCode)），请稍后重试。")
             }
-        } catch let error as LingoError { throw error }
+        } catch let error as NetworkFailure { throw error }
+        catch let error as LingoError { throw error }
         catch { throw LingoError.message("网络连接失败，请检查网络后重试。") }
     }
 }
@@ -103,8 +108,7 @@ public struct R2Connection: ContentSource {
     public let secrets: ServiceSecrets
     public init(configuration: R2Configuration,secrets: ServiceSecrets) { self.configuration=configuration; self.secrets=secrets }
     public func fetchIndex() async throws -> LibraryIndex {
-        let url=try R2Signer.signedGET(configuration:configuration,secrets:secrets,key:"library.json")
-        let data=try await PrivateNetwork.get(url)
+        let data=try await resource(key:"library.json")
         do { return try LibraryIndex.decode(data) }
         catch let error as LingoError { throw error }
         catch { throw LingoError.message("library.json 格式不正确，请在 R2-Tools 中检查索引。") }
@@ -119,5 +123,37 @@ public enum DeepSeekConnection {
         guard let response=try? JSONDecoder().decode(Models.self,from:data) else { throw LingoError.message("DeepSeek 返回的模型列表格式无法识别。") }
         guard response.data.contains(where: { $0.id == model }) else { throw LingoError.message("密钥有效，但服务未提供 deepseek-flash；请检查账号权限。") }
         return response.data.count
+    }
+}
+
+/// Classic login Keychain may wait for system authorization even with UI disabled.
+/// Bound the caller's wait and keep at most one system read in flight.
+public enum KeychainReader {
+    private static let lock=NSLock()
+    private static var busy=false
+    public static func load() async throws -> ServiceSecrets {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            if busy { lock.unlock();continuation.resume(throwing:LingoError.message("Keychain 正在等待系统授权，请完成授权后重试。"));return }
+            busy=true;lock.unlock()
+            let completion=KeychainCompletion(continuation)
+            DispatchQueue.global().async {
+                let result=Result { try KeychainStore().load(allowInteraction:false) }
+                lock.lock();busy=false;lock.unlock()
+                completion.finish(result)
+            }
+            DispatchQueue.global().asyncAfter(deadline:.now()+8) {
+                completion.finish(.failure(LingoError.message("Keychain 授权等待超时，请允许 App 访问其密钥后重试。")))
+            }
+        }
+    }
+}
+private final class KeychainCompletion: @unchecked Sendable {
+    private let lock=NSLock()
+    private var continuation: CheckedContinuation<ServiceSecrets,Error>?
+    init(_ continuation: CheckedContinuation<ServiceSecrets,Error>) { self.continuation=continuation }
+    func finish(_ result: Result<ServiceSecrets,Error>) {
+        lock.lock();let pending=continuation;continuation=nil;lock.unlock()
+        pending?.resume(with:result)
     }
 }

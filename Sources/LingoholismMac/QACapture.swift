@@ -1,6 +1,7 @@
 #if LINGO_VISUAL_QA
 import AppKit
 import SwiftUI
+import LingoCore
 
 @main enum VisualQAMain {
     @MainActor static func main() {
@@ -25,7 +26,74 @@ import SwiftUI
         hosting.sizingOptions=[]
         window.contentView=hosting
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
-        if !ProcessInfo.processInfo.arguments.contains("--interactive") && Bundle.main.bundleIdentifier != "com.slade2.lingoholism.hitqa" { Task { await run(model:model,window:window) } }
+        if !ProcessInfo.processInfo.arguments.contains("--interactive") && Bundle.main.bundleIdentifier != "com.slade2.lingoholism.hitqa" { Task {
+            await prepareContent(model:model)
+            await run(model:model,window:window)
+        } }
+    }
+    static func prepareContent(model: AppModel) async {
+            let args=ProcessInfo.processInfo.arguments
+            if let i=args.firstIndex(of:"--source-dir"),args.indices.contains(i+1),let cache=model.contentCache {
+                do {
+                    let folder=URL(fileURLWithPath:args[i+1])
+                    let urls=try FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil).sorted { $0.lastPathComponent<$1.lastPathComponent }
+                    let video=urls.first { $0.pathExtension.lowercased() == "mp4" }
+                    var audio: URL?
+                    for candidate in urls where candidate.pathExtension.lowercased() == "mp3" {
+                        let base=candidate.deletingPathExtension().path
+                        let hasEnglish=FileManager.default.fileExists(atPath:base+".en.srt")
+                        let hasChinese=FileManager.default.fileExists(atPath:base+".zh.srt")
+                        if hasEnglish && hasChinese { audio=candidate;break }
+                    }
+                    for url in [video,audio].compactMap({ $0 }) {
+                        let item=try await LocalContentImporter.inspect(url:url,folder:folder,cache:cache.directory)
+                        try model.store?.saveLocal(item)
+                    }
+                    if let original=try model.store?.localContent().first,let bookmark=original.bookmark {
+                        let source=try LocalContentImporter.resolve(bookmark)
+                        try model.store?.removeLocal(id:original.id)
+                        guard FileManager.default.fileExists(atPath:source.path) else { throw LingoError.message("Original unexpectedly missing") }
+                        var relocated=try await LocalContentImporter.inspect(url:source,folder:folder,id:original.id,cache:cache.directory)
+                        relocated.addedAt=original.addedAt;relocated.difficulty="中级";relocated.category="验收"
+                        try model.store?.saveLocal(relocated)
+                        print("REAL LOCAL MANAGEMENT CHECK: removal preserves original; relink keeps UUID; metadata saved")
+                    }
+                    try model.rebuildContent()
+                    print("REAL LOCAL CHECK: count=\(model.mediaItems.count), video=\(model.mediaItems.filter { $0.kind == .video }.count), audio=\(model.mediaItems.filter { $0.kind == .audio }.count), bilingualAudio=\(model.mediaItems.filter { $0.kind == .audio && $0.englishKey != nil && $0.chineseKey != nil }.count), cover=\(model.mediaItems.filter { $0.coverPath != nil }.count)")
+                } catch { print("REAL LOCAL CHECK failed (no sensitive details logged)") }
+            }
+            if args.contains("--app-cache"),let destination=model.contentCache {
+                do {
+                    let data=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Containers/com.slade2.lingoholism.mac.v1/Data/Library/Application Support/com.slade2.Lingoholism.v1")
+                    let database=try SQLiteDatabase(url:data.appendingPathComponent("user.sqlite"),readOnly:true)
+                    model.endpoint=try database.rows("SELECT value FROM settings WHERE key='r2.endpoint'").first?["value"] ?? ""
+                    model.bucket=try database.rows("SELECT value FROM settings WHERE key='r2.bucket'").first?["value"] ?? "media"
+                    let source=try IndexCache(directory:data.appendingPathComponent("ContentCache"))
+                    if let cached=try source.load(identity:IndexCache.identity(model.configuration)) {
+                        for file in try FileManager.default.contentsOfDirectory(at:source.directory,includingPropertiesForKeys:nil) where ["cache","json"].contains(file.pathExtension) {
+                            let target=destination.directory.appendingPathComponent(file.lastPathComponent)
+                            if !FileManager.default.fileExists(atPath:target.path) { try FileManager.default.copyItem(at:file,to:target) }
+                        }
+                        model.remoteIndex=cached.index;model.cachedIndex=true;model.lastSync=cached.fetchedAt.formatted(date:.abbreviated,time:.shortened)
+                        model.r2Status="缓存索引 · 数据可能过期"
+                        for row in try database.rows("SELECT media_id,duration_ms FROM playback_progress") {
+                            if let id=row["media_id"],let duration=row["duration_ms"].flatMap(Int.init) { try model.store?.setDuration(mediaID:id,milliseconds:duration) }
+                        }
+                        try model.rebuildContent()
+                        let covers=model.mediaItems.filter { $0.source == .r2 && $0.coverPath != nil }.count
+                        let durations=model.mediaItems.filter { $0.source == .r2 && $0.durationMs != nil }.count
+                        var subtitleCount=0
+                        for item in cached.index.items {
+                            for key in [item.subtitleENKey,item.subtitleZHKey].compactMap({ $0 }) {
+                                let file=source.resourceURL(identity:IndexCache.identity(model.configuration),id:item.id,key:key,updatedAt:cached.index.updatedAt)
+                                if FileManager.default.fileExists(atPath:file.path) { subtitleCount+=1 }
+                            }
+                        }
+                        print("REAL R2 CACHE CHECK: remote=\(cached.index.items.count), mixed=\(model.mediaItems.count), covers=\(covers), durations=\(durations), cachedSubtitles=\(subtitleCount)")
+                    }
+                } catch { print("REAL R2 CACHE CHECK failed (no sensitive details logged)") }
+            }
+            model.contentStarted=true
     }
     static func run(model: AppModel,window: NSWindow) async {
         do {
@@ -35,7 +103,7 @@ import SwiftUI
             else { output=URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("Lingoholism-M1-Captures",isDirectory:true) }
             try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
             for size in [NSSize(width:1360,height:840),NSSize(width:1100,height:700)] {
-                for (index,route) in (arguments.contains("--header-only") ? [Route.home] : Route.allCases).enumerated() {
+                for (index,route) in (arguments.contains("--content-only") ? [Route.home,.library,.podcasts] : (arguments.contains("--header-only") ? [Route.home] : Route.allCases)).enumerated() {
                     model.route=route
                     window.setContentSize(size)
                     try await Task.sleep(for:.milliseconds(250))

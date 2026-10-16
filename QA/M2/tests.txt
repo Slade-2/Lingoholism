@@ -1,0 +1,59 @@
+[0/1] Planning build
+Building for debugging...
+[0/5] Write sources
+[1/5] Write swift-version--58304C5D6DBC2206.txt
+[3/6] Emitting module LingoVisualQA
+[4/6] Compiling LingoVisualQA ContentViews.swift
+[4/7] Write Objects.LinkFileList
+[5/7] Linking LingoVisualQA
+[6/7] Applying LingoVisualQA
+Build complete! (1.24s)
+Test Suite 'All tests' started at 2026-10-16 00:51:09.841.
+Test Suite 'LingoholismPackageTests.xctest' started at 2026-10-16 00:51:09.842.
+Test Suite 'ContentTests' started at 2026-10-16 00:51:09.842.
+Test Case '-[LingoCoreTests.ContentTests testBookmarkPersistenceEditingAndRemovalLeavesOriginal]' started.
+Test Case '-[LingoCoreTests.ContentTests testBookmarkPersistenceEditingAndRemovalLeavesOriginal]' passed (0.012 seconds).
+Test Case '-[LingoCoreTests.ContentTests testCacheIsolationAtomicReplacementAndResourceInvalidation]' started.
+Test Case '-[LingoCoreTests.ContentTests testCacheIsolationAtomicReplacementAndResourceInvalidation]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.ContentTests testOfflineFallbackAndNoCrossSourceFallback]' started.
+Test Case '-[LingoCoreTests.ContentTests testOfflineFallbackAndNoCrossSourceFallback]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.ContentTests testProgressDecorationAndUnknownMetadataHonesty]' started.
+Test Case '-[LingoCoreTests.ContentTests testProgressDecorationAndUnknownMetadataHonesty]' passed (0.005 seconds).
+Test Suite 'ContentTests' passed at 2026-10-16 00:51:09.863.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.020 (0.020) seconds
+Test Suite 'FoundationTests' started at 2026-10-16 00:51:09.863.
+Test Case '-[LingoCoreTests.FoundationTests testDailyAggregationAndEmptyStatistics]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDailyAggregationAndEmptyStatistics]' passed (0.004 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testDeepSeekRequiresKeyWithoutNetworkAndPersonalEntitlement]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDeepSeekRequiresKeyWithoutNetworkAndPersonalEntitlement]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testDictionaryDirectInflectionsAndLongestPhrase]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDictionaryDirectInflectionsAndLongestPhrase]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testKeychainRoundTripSeparateFromUserCredentials]' started.
+Test Case '-[LingoCoreTests.FoundationTests testKeychainRoundTripSeparateFromUserCredentials]' passed (0.028 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDecodeOptionalSubtitlesAndHonestMetadata]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDecodeOptionalSubtitlesAndHonestMetadata]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDuplicateIDsRejected]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDuplicateIDsRejected]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryRejectsUnsupportedVersionAndType]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryRejectsUnsupportedVersionAndType]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testR2OnlyHTTPSNoEmbeddedCredentialsOrQuery]' started.
+Test Case '-[LingoCoreTests.FoundationTests testR2OnlyHTTPSNoEmbeddedCredentialsOrQuery]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testR2SignerDeterministicEncodingAndExpiry]' started.
+Test Case '-[LingoCoreTests.FoundationTests testR2SignerDeterministicEncodingAndExpiry]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testSQLiteBoundValuesAndRollback]' started.
+Test Case '-[LingoCoreTests.FoundationTests testSQLiteBoundValuesAndRollback]' passed (0.004 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testSRTBOMMultilineVariantsAndMissingChinese]' started.
+Test Case '-[LingoCoreTests.FoundationTests testSRTBOMMultilineVariantsAndMissingChinese]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testUserDatabaseSchemaPersistenceAndNoSecrets]' started.
+Test Case '-[LingoCoreTests.FoundationTests testUserDatabaseSchemaPersistenceAndNoSecrets]' passed (0.006 seconds).
+Test Suite 'FoundationTests' passed at 2026-10-16 00:51:09.908.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.045 (0.045) seconds
+Test Suite 'LingoholismPackageTests.xctest' passed at 2026-10-16 00:51:09.908.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.065 (0.066) seconds
+Test Suite 'All tests' passed at 2026-10-16 00:51:09.908.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.065 (0.066) seconds
+ECDICT proof: run -> run; ran -> run; babies -> baby; figure out -> figure out; read-only write rejected
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

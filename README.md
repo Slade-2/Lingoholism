@@ -1,6 +1,6 @@
 # Lingoholism Mac v1
 
-原生 SwiftUI macOS 14+ App；本地优先、无后端。当前仅 M1：工程、设计系统、双 SQLite 数据层、ECDICT 查询、页面骨架及设置。iOS 17+ target 只有启动壳。
+原生 SwiftUI macOS 14+ App；本地优先、无后端。当前 M2：包含工程、设计系统、双 SQLite、ECDICT、设置及 R2/本地内容源；完整播放器尚未实现。iOS 17+ target 只有启动壳。
 
 ## 构建与启动
 
@@ -33,10 +33,14 @@ xcodebuild -project Lingoholism.xcodeproj -target LingoholismiOS -sdk iphonesimu
 
 ## 视觉检查与范围
 
-六个常规侧栏入口；顶部「M1 视图检查」可访问全部 9 个骨架视图。播放、真实导入、锚定点词、语境解释、收藏、SRS 等留到相应里程碑；界面明确显示阶段，不伪造内容或统计。
+六个常规侧栏入口；Debug 启动时显式传 --show-m1-views 才显示视图检查菜单，Release 编译排除该菜单。播放、真实导入、锚定点词、语境解释、收藏、SRS 等留到相应里程碑；界面明确显示阶段，不伪造内容或统计。
 
 ```sh
 swift run LingoVisualQA --output QA/M1
 ```
 
 截图工具复用实际 SwiftUI 页面与 NSWindow，在隔离空用户库上运行，并注入真实只读 ECDICT 库；不读取 Keychain、不联网、不读取真实用户数据。截图是原生内容区的 Retina 2× 图像，不含系统标题栏。详细验收结果和全量原型对照见 [M1 交付报告](Docs/M1-Delivery.md)。
+
+## M2 内容源
+
+M2 增加 R2 索引/封面/字幕缓存与回退、真实媒体仓储、本地引用导入与目录授权、管理操作、媒体搜索。播放行为仍在后续里程碑。真实素材截图不进 Git，保存在本机 `QA/Captures/M2/`；详细证据及待复测项见 [M2 交付报告](Docs/M2-Delivery.md)。
