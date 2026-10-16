@@ -99,3 +99,10 @@
 - 本轮只改构建配置/脚本与文档。保留唯一固定入口，不合并main、不建PR、不进入下一里程碑。
 - Release额外交叉构建成功且strict/deep通过，CDHash确实不同、DR仍相同；但启动密钥状态未恢复，R2测试后CUA超时，sample显示系统SecItemCopyMatching等待。已询问用户是否看到新授权框；本轮不能把不同代码散列的免弹窗宣称通过，不修改ACL或功能代码绕过。当前固定入口保留Release供用户复测。
 - 本轮再次swift test：18项0失败；脚本zsh -n、git diff --check通过；磁盘build仅一个正式App，R2-Tools仍零跟踪，Sources/设计包/R2-Tools无改动。详细证据与限制见Docs/Stable-Signing.md。
+
+
+## 2026-10-16 · 固定签名验收纠正
+
+- 用户明确确认Release再次出现钥匙串授权框，免弹窗目标失败；两次同散列Debug通过不足以代表后续代码变化通过。
+- 只读SecKeychainItemCopyAccess/SecACLCopyContents本App条目的授权元数据，不请求密码数据；发现partition list仅含当前Release cdhash，以及多个历史可信应用路径。结合本机man security对额外ACL限制的说明，与再次授权现象吻合；无前次ACL快照，不把推断说成完整证明。
+- 更新Docs/Stable-Signing.md纠正验收状态；未改功能代码、访问控制/partition list、证书信任或密钥。固定签名构建本身仍通过，但不能宣称弹窗问题解决。仅文档变更，git diff --check通过，未重复运行18项测试。

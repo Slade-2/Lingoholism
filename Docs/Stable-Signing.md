@@ -22,7 +22,7 @@
 | Debug代码散列 | 两次相同：`ec1fbb16e9b3794ff64a3d836fd430a893c29a62`，因未改源码，不能单凭此证明变化后的授权复用 |
 | Release交叉构建 | 成功、签名通过，CDHash为`00fab1bb54eccbc5e7a6b3d08ff33d40ed9079f6`，与Debug不同 |
 | 指定要求 | Debug/Release均为下述相同要求，绑定identifier与证书leaf |
-| Release密钥读取 | 启动未显示已保存状态，R2测试后UI工具超时；进程采样停在系统SecItemCopyMatching，不能确认无需再次授权 |
+| Release密钥读取 | 用户确认再次出现系统钥匙串密码框；不同散列免弹窗验收失败 |
 | 现有测试 | 本轮重新运行18项，0失败 |
 | 脚本语法 | build_app.sh / verify.sh 的 zsh -n通过 |
 
@@ -40,4 +40,8 @@ App Sandbox、原文件只读/书签/网络客户端权限与 Hardened Runtime �
 
 ## 未完成验收
 
-两次相同Debug构建的授权复用已观察到；不同代码散列Release的Keychain复用尚未通过，因此目前不能宣称已彻底消除后续每次重建弹窗。需用户确认Release是否出现系统授权框并复测。不会以放宽权限解决此问题。证书到期或更换身份后也可能需要重新授权。
+两次相同Debug构建的授权复用已观察到；用户随后明确确认不同代码散列Release再次出现授权框，因此目标未达成。不能把固定证书构建已完成等同于弹窗已消除。
+
+只读读取本App既有条目的SecAccess/ACL元数据（未请求密码数据）发现：可信应用列表有多个历史构建路径，另有partition list仅包含`cdhash:00fab1bb54eccbc5e7a6b3d08ff33d40ed9079f6`。该值是本次Release散列，不是证书指纹。macOS本机`man security`明确说明partition list是基于代码签名限制条目访问的额外ACL参数；这一限制与不同散列再次授权的现象吻合，但没有前一次ACL快照，不能声称完整证明其变化过程。
+
+本轮未修改任何ACL或partition list、未删除/重建条目、未要求再次输入密钥。仅固定自签证书在当前环境尚不足以达到目标，后续方案需另外评估；不会放宽权限来交差。证书到期或更换身份后也可能需要重新授权。
