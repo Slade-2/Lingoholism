@@ -75,6 +75,34 @@ public final class UserStore {
             return item
         }
     }
+    public func savePlayback(mediaID: String,positionMs: Int,durationMs: Int,completed: Bool,seconds: Double,now: Date = Date()) throws {
+        let stamp=ISO8601DateFormatter().string(from:now)
+        let formatter=DateFormatter();formatter.locale=Locale(identifier:"en_US_POSIX");formatter.dateFormat="yyyy-MM-dd"
+        try database.transaction {
+            try database.execute("INSERT INTO playback_progress (id,created_at,updated_at,media_id,position_ms,duration_ms,completed,last_played_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET position_ms=excluded.position_ms,duration_ms=excluded.duration_ms,completed=excluded.completed,last_played_at=excluded.last_played_at,updated_at=excluded.updated_at",[UUID().uuidString,stamp,stamp,mediaID,String(max(0,positionMs)),durationMs>0 ? String(durationMs) : nil,completed ? "1" : "0",stamp])
+            // Split wall-clock listening across midnight rather than assigning it all to the last day.
+            var cursor=now.addingTimeInterval(-max(0,seconds))
+            while cursor<now {
+                let end=min(now,Calendar.current.date(byAdding:.day,value:1,to:Calendar.current.startOfDay(for:cursor))!)
+                let day=formatter.string(from:cursor),elapsed=end.timeIntervalSince(cursor)
+                try database.execute("INSERT INTO playback_daily (id,created_at,updated_at,media_id,day,seconds) VALUES (?,?,?,?,?,?) ON CONFLICT(media_id,day) DO UPDATE SET seconds=seconds+excluded.seconds,updated_at=excluded.updated_at",[UUID().uuidString,stamp,stamp,mediaID,day,String(elapsed)])
+                cursor=end
+            }
+        }
+    }
+    public struct Note: Identifiable,Equatable {
+        public let id: String
+        public let timeMs: Int
+        public let text: String
+    }
+    public func notes(mediaID: String) throws -> [Note] {
+        try database.rows("SELECT * FROM notes WHERE media_id=? ORDER BY time_ms",[mediaID]).map { Note(id:$0["id"]!,timeMs:Int($0["time_ms"] ?? "0") ?? 0,text:$0["text"] ?? "") }
+    }
+    public func saveNote(id: String = UUID().uuidString,mediaID: String,timeMs: Int,text: String) throws {
+        let stamp=ISO8601DateFormatter().string(from:Date())
+        try database.execute("INSERT INTO notes (id,created_at,updated_at,media_id,time_ms,text) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,updated_at=excluded.updated_at",[id,stamp,stamp,mediaID,String(timeMs),text])
+    }
+    public func deleteNote(id: String) throws { try database.execute("DELETE FROM notes WHERE id=?",[id]) }
     public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","playback.speed","lookup.pause","transcript.follow","review.reminder"]
     private static let identity = "id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL"
     private static let schema = [

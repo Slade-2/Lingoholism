@@ -22,6 +22,7 @@ struct RootWindowView: View {
         }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
             .ignoresSafeArea(.container,edges:.top)
             .task { await model.startContent() }
+            .onChange(of:model.speed) { _,value in model.playback.rate=Float(value) }
             .preferredColorScheme(.light)
             .background(FocusInputObserver(keyboardFocusVisible:$keyboardFocusVisible))
             .sheet(isPresented:$search) { GlobalSearchView().environmentObject(model) }
@@ -83,8 +84,8 @@ struct RootWindowView: View {
         case .home: HomeView()
         case .library: LibraryView()
         case .podcasts: PodcastsView()
-        case .video,.word: VideoSkeletonView(showWord:model.route == .word)
-        case .audio: AudioSkeletonView()
+        case .video,.word: PlayerPage(audio:false)
+        case .audio: PlayerPage(audio:true)
         case .vocabulary: VocabularySkeletonView()
         case .review: ReviewSkeletonView()
         case .settings: SettingsView()

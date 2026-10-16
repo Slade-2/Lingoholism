@@ -13,6 +13,7 @@ enum Route: String, CaseIterable, Identifiable {
     static let navigation: [Route] = [.home,.library,.podcasts,.vocabulary,.review,.settings]
 }
 @MainActor final class AppModel: ObservableObject {
+    let playback=PlaybackCoordinator()
     @Published var route: Route = .home
     @Published var startupError: String?
     @Published var persistenceError: String?

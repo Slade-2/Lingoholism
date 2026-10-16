@@ -1,0 +1,27 @@
+REAL LOCAL MANAGEMENT CHECK: removal preserves original; relink keeps UUID; metadata saved
+REAL LOCAL CHECK: count=2, video=1, audio=1, bilingualAudio=1, cover=2
+REAL R2 CACHE CHECK: remote=2, mixed=4, covers=2, durations=2, cachedSubtitles=4
+PLAYER CHECK source=local type=audio advancing=true cues=103 error=false
+PLAYER SEEK delta=15
+PLAYER NOTES CRUD empty=true
+PLAYER CHECK source=local type=video advancing=true cues=0 error=false
+PLAYER SEEK delta=15
+PLAYER NOTES CRUD empty=true
+PLAYER CHECK source=r2 type=audio advancing=true cues=103 error=false
+PLAYER SEEK delta=15
+PLAYER NOTES CRUD empty=true
+PLAYER CHECK source=r2 type=audio advancing=true cues=60 error=false
+PLAYER SEEK delta=15
+PLAYER NOTES CRUD empty=true
+PLAYER endurance minute=1 position=60
+PLAYER endurance minute=2 position=120
+PLAYER endurance minute=3 position=180
+PLAYER endurance minute=4 position=240
+PLAYER endurance minute=5 position=300
+PLAYER endurance minute=6 position=360
+PLAYER endurance minute=7 position=420
+PLAYER endurance minute=8 position=480
+PLAYER endurance minute=9 position=540
+PLAYER endurance minute=10 position=601
+PLAYER TEN MINUTES recorded=601
+QA captures: QA/Captures/M3 (local only)

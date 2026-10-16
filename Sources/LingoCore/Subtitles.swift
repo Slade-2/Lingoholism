@@ -28,3 +28,31 @@ public enum SRTParser {
         return Int(((Double(hours*3600+minutes*60)+seconds)*1000).rounded())
     }
 }
+
+public struct BilingualCue: Identifiable, Equatable {
+    public let id: String
+    public let startMs: Int
+    public let endMs: Int
+    public let english: String
+    public let chinese: String
+}
+public enum SubtitleTimeline {
+    public static func merge(english: [SubtitleCue],chinese: [SubtitleCue]) -> [BilingualCue] {
+        let primary=english.isEmpty ? chinese : english
+        var first=0
+        return primary.map { cue in
+            while first<chinese.count && chinese[first].endMs<=cue.startMs { first+=1 }
+            var matched: [String]=[],index=first
+            while index<chinese.count && chinese[index].startMs<cue.endMs {
+                if chinese[index].endMs>cue.startMs { matched.append(chinese[index].text) };index+=1
+            }
+            let translation=matched.joined(separator:"\n")
+            return BilingualCue(id:cue.id,startMs:cue.startMs,endMs:cue.endMs,english:english.isEmpty ? "" : cue.text,chinese:english.isEmpty ? cue.text : translation)
+        }
+    }
+    public static func activeIndex(at ms: Int,in cues: [BilingualCue]) -> Int? {
+        var low=0,high=cues.count
+        while low<high { let mid=(low+high)/2;if cues[mid].startMs<=ms { low=mid+1 } else { high=mid } }
+        guard low>0,ms<cues[low-1].endMs else { return nil };return low-1
+    }
+}

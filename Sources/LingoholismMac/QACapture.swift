@@ -28,6 +28,8 @@ import LingoCore
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
         if !ProcessInfo.processInfo.arguments.contains("--interactive") && Bundle.main.bundleIdentifier != "com.slade2.lingoholism.hitqa" { Task {
             await prepareContent(model:model)
+            if ProcessInfo.processInfo.arguments.contains("--refresh-r2") { await model.refreshContent() }
+            if ProcessInfo.processInfo.arguments.contains("--player-check") { await playerCheck(model:model) }
             await run(model:model,window:window)
         } }
     }
@@ -95,6 +97,36 @@ import LingoCore
             }
             model.contentStarted=true
     }
+    static func playerCheck(model: AppModel) async {
+        let items=model.mediaItems.filter { !ProcessInfo.processInfo.arguments.contains("--r2-only") || $0.source == .r2 }
+        for item in items {
+            await model.playback.load(item,model:model,force:true)
+            model.playback.play()
+            try? await Task.sleep(for:.seconds(8))
+            model.playback.pause()
+            let clock=model.playback.clock
+            print("PLAYER CHECK source=\(item.source.rawValue) type=\(item.kind.rawValue) advancing=\(clock.position>2) cues=\(model.playback.cues.count) error=\(model.playback.error != nil)")
+            if clock.position>2 {
+                let position=clock.position
+                model.playback.seek(position+15)
+                try? await Task.sleep(for:.seconds(1))
+                let delta=clock.position-position
+                print("PLAYER SEEK delta=\(String(format:"%.3f",delta)) within200ms=\(abs(delta-15)<0.2)")
+                model.playback.saveNote("QA isolated note")
+                if let note=model.playback.notes.first { model.playback.saveNote("Edited",id:note.id,timeMs:note.timeMs);model.playback.deleteNote(note) }
+                print("PLAYER NOTES CRUD empty=\(model.playback.notes.isEmpty)")
+            }
+        }
+        if ProcessInfo.processInfo.arguments.contains("--endurance"),let video=items.first(where:{ $0.source == .local && $0.kind == .video }) {
+            await model.playback.load(video,model:model,force:true)
+            let before=(try? model.store?.dailySeconds().values.reduce(0,+)) ?? 0
+            model.playback.seek(0);model.playback.play()
+            for minute in 1...10 { try? await Task.sleep(for:.seconds(60));print("PLAYER endurance minute=\(minute) position=\(Int(model.playback.clock.position))") }
+            model.playback.pause()
+            let after=(try? model.store?.dailySeconds().values.reduce(0,+)) ?? 0
+            print("PLAYER TEN MINUTES recorded=\(Int(after-before))")
+        }
+    }
     static func run(model: AppModel,window: NSWindow) async {
         do {
             let arguments=ProcessInfo.processInfo.arguments
@@ -103,7 +135,8 @@ import LingoCore
             else { output=URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("Lingoholism-M1-Captures",isDirectory:true) }
             try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
             for size in [NSSize(width:1360,height:840),NSSize(width:1100,height:700)] {
-                for (index,route) in (arguments.contains("--content-only") ? [Route.home,.library,.podcasts] : (arguments.contains("--header-only") ? [Route.home] : Route.allCases)).enumerated() {
+                for (index,route) in (arguments.contains("--player-only") ? [Route.video,.audio] : (arguments.contains("--content-only") ? [Route.home,.library,.podcasts] : (arguments.contains("--header-only") ? [Route.home] : Route.allCases))).enumerated() {
+                    if arguments.contains("--player-only") { model.selectedMedia=model.mediaItems.first { $0.source == .local && $0.kind == (route == .audio ? .audio : .video) } }
                     model.route=route
                     window.setContentSize(size)
                     try await Task.sleep(for:.milliseconds(250))

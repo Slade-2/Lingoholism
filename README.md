@@ -33,7 +33,7 @@ xcodebuild -project Lingoholism.xcodeproj -target LingoholismiOS -sdk iphonesimu
 
 ## 视觉检查与范围
 
-六个常规侧栏入口；Debug 启动时显式传 --show-m1-views 才显示视图检查菜单，Release 编译排除该菜单。播放、真实导入、锚定点词、语境解释、收藏、SRS 等留到相应里程碑；界面明确显示阶段，不伪造内容或统计。
+六个常规侧栏入口；Debug 启动时显式传 --show-m1-views 才显示视图检查菜单，Release 编译排除该菜单。锚定点词、语境解释、收藏、SRS 等留到相应里程碑；界面明确显示阶段，不伪造内容或统计。
 
 ```sh
 swift run LingoVisualQA --output QA/M1
@@ -43,4 +43,11 @@ swift run LingoVisualQA --output QA/M1
 
 ## M2 内容源
 
-M2 增加 R2 索引/封面/字幕缓存与回退、真实媒体仓储、本地引用导入与目录授权、管理操作、媒体搜索。播放行为仍在后续里程碑。真实素材截图不进 Git，保存在本机 `QA/Captures/M2/`；详细证据及待复测项见 [M2 交付报告](Docs/M2-Delivery.md)。
+M2 增加 R2 索引/封面/字幕缓存与回退、真实媒体仓储、本地引用导入与目录授权、管理操作、媒体搜索。M2本身未实现播放，M3接入共用AVPlayer。真实素材截图不进 Git，保存在本机 `QA/Captures/M2/`；详细证据及待复测项见 [M2 交付报告](Docs/M2-Delivery.md)。
+
+
+## M3 播放器
+
+视频/音频共用单一AVPlayer、字幕时间轴、控制条和进度；切页暂停保存，返回或重启从记录位置恢复。支持独立双字幕开关、手动滚动后回到当前句、时间码笔记。实际学习时间按播放墙钟累计，不计seek/暂停/缓冲。
+
+[交付及实测记录](Docs/M3-Delivery.md)。真实素材截图仍只在本机被忽略目录。QA 默认隔离且不联网；显式 `--source-dir` / `--app-cache` 可读用户授权素材与本App缓存；`--refresh-r2` / `--player-check` 会读取本App Keychain并连接用户配置的R2，只用于获授权的真实验收；`--endurance` 显式启用10分钟真实播放。
