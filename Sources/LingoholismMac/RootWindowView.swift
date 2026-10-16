@@ -1,9 +1,11 @@
 import SwiftUI
+import AppKit
 
 struct RootWindowView: View {
     @EnvironmentObject var model: AppModel
     @State private var search=false
     @State private var hoveredRoute: Route?
+    @State private var keyboardFocusVisible=false
     @FocusState private var focusedRoute: Route?
     var body: some View {
         HStack(spacing:0) {
@@ -21,6 +23,7 @@ struct RootWindowView: View {
             .ignoresSafeArea(.container,edges:.top)
             .task { await model.startContent() }
             .preferredColorScheme(.light)
+            .background(FocusInputObserver(keyboardFocusVisible:$keyboardFocusVisible))
             .sheet(isPresented:$search) { GlobalSearchView().environmentObject(model) }
             .background(Button("") { search=true }.keyboardShortcut("k",modifiers:.command).hidden())
     }
@@ -41,8 +44,9 @@ struct RootWindowView: View {
                     }.buttonStyle(.plain)
                         .focusable()
                         .focused($focusedRoute,equals:route)
+                        .focusEffectDisabled()
                         .onHover { hoveredRoute = $0 ? route : nil }
-                        .overlay(RoundedRectangle(cornerRadius:LingoRadius.control).stroke(focusedRoute == route ? LingoColors.brandText : .clear,lineWidth:2).allowsHitTesting(false))
+                        .overlay(RoundedRectangle(cornerRadius:LingoRadius.control).stroke(keyboardFocusVisible && focusedRoute == route ? LingoColors.brandText : .clear,lineWidth:2).allowsHitTesting(false))
                         .accessibilityLabel(route.title).accessibilityAddTraits(active(route) ? .isSelected : [])
                 }
             }
@@ -106,5 +110,32 @@ struct GlobalSearchView: View {
                 } }.frame(maxHeight:320)
             }
         }.padding(LingoSpacing.s6).frame(width:560).onAppear { focused=true }
+    }
+}
+
+/// Window-scoped focus-visible semantics; observe input without consuming any events.
+private struct FocusInputObserver: NSViewRepresentable {
+    @Binding var keyboardFocusVisible: Bool
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> NSView {
+        let view=NSView()
+        context.coordinator.view=view
+        context.coordinator.monitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak coordinator=context.coordinator] event in
+            guard let coordinator,let window=coordinator.view?.window,event.window === window else { return event }
+            if event.type != .keyDown { coordinator.owner.keyboardFocusVisible=false }
+            else if [48,123,124,125,126].contains(event.keyCode) { coordinator.owner.keyboardFocusVisible=true }
+            return event
+        }
+        return view
+    }
+    func updateNSView(_ nsView: NSView,context: Context) { context.coordinator.owner=self }
+    static func dismantleNSView(_ nsView: NSView,coordinator: Coordinator) {
+        if let monitor=coordinator.monitor { NSEvent.removeMonitor(monitor) }
+    }
+    final class Coordinator {
+        var owner: FocusInputObserver
+        weak var view: NSView?
+        var monitor: Any?
+        init(_ owner: FocusInputObserver) { self.owner=owner }
     }
 }
