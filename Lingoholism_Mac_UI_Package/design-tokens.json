@@ -1,0 +1,145 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "name": "Lingoholism Mac UI Tokens",
+  "version": "1.0.0",
+  "status": "proposed-baseline",
+  "unit": "pt",
+  "notes": "Concept-derived design baseline. 1 CSS px maps to 1 logical pt for design reference, not physical display pixels.",
+  "color": {
+    "canvas": "#F4F7FB",
+    "surface": "#FFFFFF",
+    "sidebar": "#F6F8FB",
+    "surfaceSubtle": "#F8FAFC",
+    "textPrimary": "#19253B",
+    "textSecondary": "#59667B",
+    "textTertiary": "#64748B",
+    "textPlaceholder": "#8A94A8",
+    "border": "#E8EDF4",
+    "brand": "#347FC9",
+    "brandText": "#226BB4",
+    "brandSolid": "#226BB4",
+    "brandSoft": "#E9F2FF",
+    "success": "#2F8B69",
+    "warning": "#A87932",
+    "danger": "#C45867",
+    "star": "#E6AC34"
+  },
+  "type": {
+    "families": {
+      "latin": "SF Pro Text, SF Pro Display, -apple-system",
+      "cjkFallback": "PingFang SC, system-ui, sans-serif"
+    },
+    "pageTitle": {
+      "size": 27,
+      "lineHeight": 34,
+      "weight": 600
+    },
+    "sectionTitle": {
+      "size": 15,
+      "lineHeight": 22,
+      "weight": 600
+    },
+    "cardTitle": {
+      "size": 13,
+      "lineHeight": 18,
+      "weight": 600
+    },
+    "body": {
+      "size": 12,
+      "lineHeight": 19,
+      "weight": 400
+    },
+    "supporting": {
+      "size": 11,
+      "lineHeight": 16,
+      "weight": 400
+    },
+    "caption": {
+      "size": 10,
+      "lineHeight": 14,
+      "weight": 500
+    },
+    "subtitleEn": {
+      "size": 19,
+      "lineHeight": 27,
+      "weight": 600
+    },
+    "subtitleCn": {
+      "size": 13,
+      "lineHeight": 19,
+      "weight": 400
+    },
+    "popoverWord": {
+      "size": 22,
+      "lineHeight": 28,
+      "weight": 600
+    },
+    "reviewWord": {
+      "size": 38,
+      "lineHeight": 46,
+      "weight": 600
+    }
+  },
+  "space": {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "7": 28,
+    "8": 32,
+    "10": 40,
+    "12": 48
+  },
+  "radius": {
+    "control": 8,
+    "field": 10,
+    "card": 13,
+    "window": 17,
+    "highlight": 20
+  },
+  "stroke": {
+    "hairline": 1
+  },
+  "layout": {
+    "referenceWidth": 1360,
+    "referenceHeight": 840,
+    "minWidth": 1100,
+    "minHeight": 700,
+    "sidebar": 212,
+    "sidebarCompact": 64,
+    "toolbarHeight": 64,
+    "pagePaddingX": 32,
+    "pagePaddingY": 28,
+    "pagePaddingCompact": 24,
+    "inspectorWidth": 320,
+    "vocabPreviewWidth": 302,
+    "cardGap": 16,
+    "wordPopoverWidth": 314,
+    "wordPopoverMaxHeight": 420,
+    "safeEdge": 16,
+    "popoverPadding": 16,
+    "podcastArtworkSize": 230,
+    "videoStageAspectRatio": 1.95
+  },
+  "motion": {
+    "pageChangeMs": 220,
+    "hoverMs": 160,
+    "cardHoverMs": 220,
+    "popoverInMs": 200,
+    "popoverOutMs": 120,
+    "cueHighlightMs": 180,
+    "toastInMs": 200,
+    "toastOutMs": 160,
+    "reviewRevealMinMs": 240,
+    "reviewRevealMaxMs": 360
+  },
+  "opacity": {
+    "disabled": 0.45
+  },
+  "shadows": {
+    "cardHover": "0 8px 24px rgba(32,52,89,0.08)",
+    "popover": "0 20px 50px rgba(24,42,70,0.18)"
+  }
+}

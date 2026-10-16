@@ -1,0 +1,35 @@
+# Independent tool — never track
+/R2-Tools/
+# macOS / Xcode / Swift
+.DS_Store
+DerivedData/
+.build/
+build/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.dSYM/
+# Credentials and local configuration
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
+*.keychain
+*.keychain-db
+*credentials*
+*secrets*
+local-config.*
+# Generated databases, downloaded sources, user data and caches
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.sqlite-*
+/DictionaryData/
+/LocalData/
+/MediaCache/
+/SubtitleCache/
+/QA/Captures/

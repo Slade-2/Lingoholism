@@ -1,0 +1,75 @@
+/* Lingoholism UI v1.0 — proposed CSS variables for Web / Tauri / Electron prototypes */
+:root {
+  --lingo-color-canvas: #F4F7FB;
+  --lingo-color-surface: #FFFFFF;
+  --lingo-color-sidebar: #F6F8FB;
+  --lingo-color-surface-subtle: #F8FAFC;
+  --lingo-color-text-primary: #19253B;
+  --lingo-color-text-secondary: #59667B;
+  --lingo-color-text-tertiary: #64748B;
+  --lingo-color-text-placeholder: #8A94A8;
+  --lingo-color-border: #E8EDF4;
+  --lingo-color-brand: #347FC9;
+  --lingo-color-brand-text: #226BB4;
+  --lingo-color-brand-solid: #226BB4;
+  --lingo-color-brand-soft: #E9F2FF;
+  --lingo-color-success: #2F8B69;
+  --lingo-color-warning: #A87932;
+  --lingo-color-danger: #C45867;
+  --lingo-color-star: #E6AC34;
+  --lingo-space-1: 4px;
+  --lingo-space-2: 8px;
+  --lingo-space-3: 12px;
+  --lingo-space-4: 16px;
+  --lingo-space-5: 20px;
+  --lingo-space-6: 24px;
+  --lingo-space-7: 28px;
+  --lingo-space-8: 32px;
+  --lingo-space-10: 40px;
+  --lingo-space-12: 48px;
+  --lingo-radius-control: 8px;
+  --lingo-radius-field: 10px;
+  --lingo-radius-card: 13px;
+  --lingo-radius-window: 17px;
+  --lingo-radius-highlight: 20px;
+  --lingo-layout-referenceWidth: 1360px;
+  --lingo-layout-referenceHeight: 840px;
+  --lingo-layout-minWidth: 1100px;
+  --lingo-layout-minHeight: 700px;
+  --lingo-layout-sidebar: 212px;
+  --lingo-layout-sidebarCompact: 64px;
+  --lingo-layout-toolbarHeight: 64px;
+  --lingo-layout-pagePaddingX: 32px;
+  --lingo-layout-pagePaddingY: 28px;
+  --lingo-layout-pagePaddingCompact: 24px;
+  --lingo-layout-inspectorWidth: 320px;
+  --lingo-layout-vocabPreviewWidth: 302px;
+  --lingo-layout-cardGap: 16px;
+  --lingo-layout-wordPopoverWidth: 314px;
+  --lingo-layout-wordPopoverMaxHeight: 420px;
+  --lingo-layout-safeEdge: 16px;
+  --lingo-layout-popoverPadding: 16px;
+  --lingo-layout-podcastArtworkSize: 230px;
+  --lingo-layout-videoStageAspectRatio: 1.95;
+  --lingo-motion-pageChangeMs: 220ms;
+  --lingo-motion-hoverMs: 160ms;
+  --lingo-motion-cardHoverMs: 220ms;
+  --lingo-motion-popoverInMs: 200ms;
+  --lingo-motion-popoverOutMs: 120ms;
+  --lingo-motion-cueHighlightMs: 180ms;
+  --lingo-motion-toastInMs: 200ms;
+  --lingo-motion-toastOutMs: 160ms;
+  --lingo-motion-reviewRevealMinMs: 240ms;
+  --lingo-motion-reviewRevealMaxMs: 360ms;
+  --lingo-shadow-cardHover: 0 8px 24px rgba(32,52,89,0.08);
+  --lingo-shadow-popover: 0 20px 50px rgba(24,42,70,0.18);
+}
+
+:root { color-scheme: light; }
+.lingo-window { background: var(--lingo-color-surface); color: var(--lingo-color-text-primary); }
+.lingo-sidebar { width: var(--lingo-layout-sidebar); background: var(--lingo-color-sidebar); }
+.lingo-primary-button { background: var(--lingo-color-brand-solid); color: white; border-radius: var(--lingo-radius-field); }
+.lingo-focus:focus-visible { outline: 2px solid var(--lingo-color-brand-text); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .lingo-motion { animation: none !important; transition: none !important; }
+}

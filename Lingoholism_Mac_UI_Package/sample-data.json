@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "purpose": "Sample fixture for handoff only, not a live API response",
+    "language": "en-US",
+    "translation": "zh-CN"
+  },
+  "content": {
+    "id": "the-bear-s1e1",
+    "title": "The Bear",
+    "type": "video",
+    "durationMs": 1697000,
+    "level": "intermediate",
+    "progressMs": 504000
+  },
+  "cue": {
+    "id": "cue_00824",
+    "startMs": 504000,
+    "endMs": 508000,
+    "english": "Look, it's chaotic right now, but we're gonna figure it out.",
+    "chinese": "听着，现在一团糟，但我们会解决的。",
+    "tokens": [
+      {
+        "id": "tok_chaotic",
+        "text": "chaotic",
+        "lexemeId": "chaotic"
+      },
+      {
+        "id": "tok_figure_out",
+        "text": "figure it out",
+        "lexemeId": "figure out"
+      }
+    ]
+  },
+  "word": {
+    "id": "v_chaotic",
+    "lemma": "chaotic",
+    "ipa": "/keɪˈɑːtɪk/",
+    "partOfSpeech": "adjective",
+    "definitions": [
+      {
+        "language": "zh-CN",
+        "text": "混乱的；杂乱无章的"
+      },
+      {
+        "language": "en-US",
+        "text": "In a state of complete confusion and disorder."
+      }
+    ],
+    "exampleCueId": "cue_00824",
+    "sourceContentId": "the-bear-s1e1",
+    "starred": true,
+    "saved": true,
+    "review": {
+      "state": "due",
+      "dueAt": null
+    }
+  },
+  "lookupStates": [
+    "idle",
+    "requesting",
+    "visible",
+    "saved",
+    "offline",
+    "not_found",
+    "error",
+    "dismissed"
+  ]
+}
