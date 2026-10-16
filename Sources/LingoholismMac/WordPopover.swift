@@ -67,7 +67,7 @@ struct SubtitleWord: View {
                 .background(selected || hovering ? LingoColors.brandSoft : .clear)
                 .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
         }.buttonStyle(.plain).focusable().focused($wordFocus).onHover { hovering=$0 }
-            
+
             .background {
                 if lookup.anchor == identity {
                     GeometryReader { proxy in Color.clear.preference(key:WordAnchorKey.self,value:proxy.frame(in:.named("word-player"))) }
