@@ -15,13 +15,17 @@ import SwiftUI
     static func start() {
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let model=AppModel(dataDirectory:URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("LingoQA-\(UUID().uuidString)"),dictionaryURL:root.appendingPathComponent("DictionaryData/ecdict.sqlite"))
-        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1360,height:840),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
-        window.title="Lingoholism M1 QA"
+        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1360,height:840),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+        window.title="Lingoholism QA"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent=true
+        window.isMovableByWindowBackground=true
+        window.collectionBehavior.insert(.fullScreenPrimary)
         let hosting=NSHostingView(rootView:RootWindowView().environmentObject(model))
         hosting.sizingOptions=[]
         window.contentView=hosting
         window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
-        Task { await run(model:model,window:window) }
+        if !ProcessInfo.processInfo.arguments.contains("--interactive") && Bundle.main.bundleIdentifier != "com.slade2.lingoholism.hitqa" { Task { await run(model:model,window:window) } }
     }
     static func run(model: AppModel,window: NSWindow) async {
         do {
@@ -31,14 +35,14 @@ import SwiftUI
             else { output=URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("Lingoholism-M1-Captures",isDirectory:true) }
             try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
             for size in [NSSize(width:1360,height:840),NSSize(width:1100,height:700)] {
-                for (index,route) in Route.allCases.enumerated() {
+                for (index,route) in (arguments.contains("--header-only") ? [Route.home] : Route.allCases).enumerated() {
                     model.route=route
                     window.setContentSize(size)
                     try await Task.sleep(for:.milliseconds(250))
                     guard let view=window.contentView else { throw CaptureError.missingView }
                     window.setContentSize(size);view.layoutSubtreeIfNeeded()
                     let prefix=String(format:"L-%02d-%@-%dx%d",index+1,route.rawValue,Int(size.width),Int(size.height))
-                    try snapshot(view,size:size,url:output.appendingPathComponent(prefix+".png"))
+                    try snapshot(arguments.contains("--header-only") ? (view.superview ?? view) : view,size:size,url:output.appendingPathComponent(prefix+".png"))
                     if route == .home || route == .settings,let scroll=findScroll(view),let document=scroll.documentView {
                         for fraction in route == .settings ? [0.5,1.0] : [1.0] {
                             let y=max(0,document.bounds.height-scroll.contentView.bounds.height)*fraction

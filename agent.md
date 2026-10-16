@@ -12,3 +12,14 @@
 - 用户选择稍后自行配置服务：R2 与 DeepSeek 真实请求成功结果、真实密钥重启保留未验证。不读取旧 App / R2-Tools 密钥或数据。
 - 只交付 M1，不提前做 AVPlayer/导入/AI解释/SRS 等；等待用户实测与 Muse 审计后继续。SRS 算法、真机/Intel/VoiceOver/IME/性能等尚未验证，见交付报告。
 - 交付前修正错误隔离：Keychain 拒绝读取或词典打开失败时只显示对应错误，不阻塞已打开的用户数据库与其他页面。
+
+## UI 控件永久规范（重复命中问题的纠正）
+
+凡画背景/边框的可操作控件，整个背景范围必须是可点范围。在最终尺寸与 padding 之后指定 contentShape；轮廓与背景一致。plain 自定义 Button 必须核对透明区域；共享 ButtonStyle 在样式内统一处理。导航同时检查整行 hover、键盘焦点和 VoiceOver。验收必须点击图标、文字、右侧空白、上下内边距，不能只点击文字。
+
+## 2026-10-16 · M1 复测修复
+
+- 修复六行导航、Chip、搜索与 LingoButtonStyle 命中区域；导航补齐整行 hover/focus；一体化原生头部、隐藏系统标题、保留系统按钮与空白拖动；QA 菜单仅 Debug 显式 --show-m1-views 开启。
+- 不改其他页面布局、不进入 M2。QA 工具同步原生 fullSizeContentView 头部并支持只截图首页，截图另存 QA/M1-Fixes，不覆盖 M1 历史图。
+- 验证原有12测试、Debug/Release编译；隔离QA六行×五点共30次导航通过，Chip/主按钮/搜索边缘通过，原生全屏进入与Esc退出通过。详见 Docs/M1-Fixes.md。
+- 错误：正式 App 重编后启动阻塞在 SecItemCopyMatching，两次UI超时，sample定位；未改用户密钥或范围外服务逻辑，改用不读Keychain的原生QA壳验证。真实App现有Keychain环境、Tab完整遍历/VoiceOver、最小化/缩放及拖动位移仍待复测。

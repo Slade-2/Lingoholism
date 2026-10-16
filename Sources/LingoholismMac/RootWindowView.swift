@@ -3,6 +3,8 @@ import SwiftUI
 struct RootWindowView: View {
     @EnvironmentObject var model: AppModel
     @State private var search=false
+    @State private var hoveredRoute: Route?
+    @FocusState private var focusedRoute: Route?
     var body: some View {
         HStack(spacing:0) {
             sidebar.frame(width:LingoLayout.sidebar)
@@ -16,6 +18,7 @@ struct RootWindowView: View {
                 if let error=model.persistenceError { Text(error).font(LingoTypography.body).foregroundStyle(LingoColors.danger).padding(LingoSpacing.s3) }
             }
         }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
+            .ignoresSafeArea(.container,edges:.top)
             .preferredColorScheme(.light)
             .sheet(isPresented:$search) { GlobalSearchView().environmentObject(model) }
             .background(Button("") { search=true }.keyboardShortcut("k",modifiers:.command).hidden())
@@ -25,15 +28,21 @@ struct RootWindowView: View {
             HStack(spacing:LingoSpacing.s2) {
                 Text("L").font(.system(size:14,weight:.bold)).foregroundStyle(LingoColors.surface).frame(width:28,height:28).background(LingoColors.brandSolid).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
                 Text("Lingoholism").font(LingoTypography.cardTitle)
-            }.padding(.horizontal,LingoSpacing.s2).padding(.top,LingoSpacing.s6)
+            }.padding(.horizontal,LingoSpacing.s2).padding(.top,LingoLayout.toolbarHeight)
             VStack(spacing:LingoSpacing.s1) {
                 ForEach(Route.navigation) { route in
                     Button { model.route=route } label: {
                         Label(route.title,systemImage:route.symbol).font(.system(size:13,weight:active(route) ? .semibold : .regular))
                             .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,LingoSpacing.s3).frame(height:40)
                             .foregroundStyle(active(route) ? LingoColors.brandText : LingoColors.textSecondary)
-                            .background(active(route) ? LingoColors.brandSoft : .clear).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
-                    }.buttonStyle(.plain).accessibilityLabel(route.title).accessibilityAddTraits(active(route) ? .isSelected : [])
+                            .background(active(route) || hoveredRoute == route ? LingoColors.brandSoft : .clear).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .focusable()
+                        .focused($focusedRoute,equals:route)
+                        .onHover { hoveredRoute = $0 ? route : nil }
+                        .overlay(RoundedRectangle(cornerRadius:LingoRadius.control).stroke(focusedRoute == route ? LingoColors.brandText : .clear,lineWidth:2).allowsHitTesting(false))
+                        .accessibilityLabel(route.title).accessibilityAddTraits(active(route) ? .isSelected : [])
                 }
             }
             Spacer()
@@ -54,11 +63,15 @@ struct RootWindowView: View {
             Spacer()
             Button { search=true } label: {
                 HStack { Image(systemName:"magnifyingglass"); Text("搜索媒体、词汇…"); Spacer(); Text("⌘ K").font(LingoTypography.caption) }
-                    .foregroundStyle(LingoColors.textTertiary).padding(LingoSpacing.s3).frame(width:300).background(LingoColors.surfaceSubtle).clipShape(RoundedRectangle(cornerRadius:LingoRadius.field))
+                    .foregroundStyle(LingoColors.textTertiary).padding(LingoSpacing.s3).frame(width:300).background(LingoColors.surfaceSubtle).clipShape(RoundedRectangle(cornerRadius:LingoRadius.field)).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("全局搜索，Command K")
             Spacer()
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--show-m1-views") {
             Menu("M1 视图检查") { ForEach(Route.allCases) { route in Button(route.title) { model.route=route } } }.menuStyle(.borderlessButton).fixedSize()
-        }.padding(.horizontal,LingoSpacing.s8)
+            }
+            #endif
+        }.padding(.horizontal,LingoSpacing.s8).background(WindowDragRegion())
     }
     @ViewBuilder private var content: some View {
         switch model.route {

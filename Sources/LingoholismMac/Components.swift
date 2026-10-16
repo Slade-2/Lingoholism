@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct LingoButtonStyle: ButtonStyle {
     var primary=false
@@ -8,6 +9,7 @@ struct LingoButtonStyle: ButtonStyle {
             .background(primary ? LingoColors.brandSolid : LingoColors.surface)
             .clipShape(RoundedRectangle(cornerRadius:LingoRadius.field))
             .overlay(RoundedRectangle(cornerRadius:LingoRadius.field).stroke(LingoColors.border,lineWidth:1))
+            .contentShape(RoundedRectangle(cornerRadius:LingoRadius.field))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
@@ -21,7 +23,7 @@ struct ChipBar: View {
                     Text(value).font(LingoTypography.supporting).padding(.horizontal,LingoSpacing.s4).frame(height:32)
                         .foregroundStyle(selection == value ? LingoColors.brandText : LingoColors.textSecondary)
                         .background(selection == value ? LingoColors.brandSoft : LingoColors.surfaceSubtle)
-                        .clipShape(Capsule())
+                        .clipShape(Capsule()).contentShape(Capsule())
                 }.buttonStyle(.plain).accessibilityAddTraits(selection == value ? .isSelected : [])
             }
         }
@@ -94,4 +96,13 @@ struct MediaCard: View {
 struct MilestoneNotice: View {
     let text: String
     var body: some View { Label(text,systemImage:"info.circle").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary).fixedSize(horizontal:false,vertical:true) }
+}
+
+struct WindowDragRegion: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ nsView: NSView,context: Context) {}
+    private final class DragView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with:event) }
+    }
 }

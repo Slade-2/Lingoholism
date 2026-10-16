@@ -5,12 +5,13 @@ import AppKit
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model=AppModel()
     var body: some Scene {
-        WindowGroup("Lingoholism · Mac v1",id:"main") {
+        WindowGroup("Lingoholism",id:"main") {
             RootWindowView().environmentObject(model)
                 .frame(minWidth:LingoLayout.minWidth,minHeight:LingoLayout.minHeight)
                 .background(WindowSetup())
 
         }.defaultSize(width:LingoLayout.referenceWidth,height:LingoLayout.referenceHeight)
+            .windowStyle(.hiddenTitleBar)
             .windowResizability(.contentMinSize)
             .commands { CommandGroup(replacing:.newItem) {} }
     }
@@ -26,6 +27,9 @@ struct WindowSetup: NSViewRepresentable {
         let view=NSView()
         DispatchQueue.main.async {
             view.window?.titlebarAppearsTransparent=true
+            view.window?.titleVisibility = .hidden
+            view.window?.title = "Lingoholism"
+            view.window?.isMovableByWindowBackground = true
             view.window?.contentMinSize=NSSize(width:LingoLayout.minWidth,height:LingoLayout.minHeight)
         }
         return view
