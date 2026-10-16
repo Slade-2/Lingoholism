@@ -1,0 +1,58 @@
+[0/1] Planning build
+Building for debugging...
+[0/6] Write sources
+[2/6] Write swift-version--58304C5D6DBC2206.txt
+[4/8] Emitting module LingoCore
+[5/8] Compiling LingoCore Dictionary.swift
+[6/18] Emitting module LingoCoreTests
+[7/18] Compiling LingoCoreTests FoundationTests.swift
+[7/18] Write Objects.LinkFileList
+[8/18] Linking LingoholismPackageTests
+[10/18] Compiling LingoVisualQA QACapture.swift
+[11/18] Compiling LingoVisualQA SettingsView.swift
+[12/18] Compiling LingoVisualQA RootWindowView.swift
+[13/18] Compiling LingoVisualQA AppModel.swift
+[14/18] Compiling LingoVisualQA Pages.swift
+[15/18] Emitting module LingoVisualQA
+[15/18] Write Objects.LinkFileList
+[16/18] Linking LingoVisualQA
+[17/18] Applying LingoVisualQA
+Build complete! (1.68s)
+Test Suite 'All tests' started at 2026-10-15 23:39:49.682.
+Test Suite 'LingoholismPackageTests.xctest' started at 2026-10-15 23:39:49.683.
+Test Suite 'FoundationTests' started at 2026-10-15 23:39:49.683.
+Test Case '-[LingoCoreTests.FoundationTests testDailyAggregationAndEmptyStatistics]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDailyAggregationAndEmptyStatistics]' passed (0.014 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testDeepSeekRequiresKeyWithoutNetworkAndPersonalEntitlement]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDeepSeekRequiresKeyWithoutNetworkAndPersonalEntitlement]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testDictionaryDirectInflectionsAndLongestPhrase]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDictionaryDirectInflectionsAndLongestPhrase]' passed (0.002 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testKeychainRoundTripSeparateFromUserCredentials]' started.
+Test Case '-[LingoCoreTests.FoundationTests testKeychainRoundTripSeparateFromUserCredentials]' passed (0.026 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDecodeOptionalSubtitlesAndHonestMetadata]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDecodeOptionalSubtitlesAndHonestMetadata]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDuplicateIDsRejected]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDuplicateIDsRejected]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryRejectsUnsupportedVersionAndType]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryRejectsUnsupportedVersionAndType]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testR2OnlyHTTPSNoEmbeddedCredentialsOrQuery]' started.
+Test Case '-[LingoCoreTests.FoundationTests testR2OnlyHTTPSNoEmbeddedCredentialsOrQuery]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testR2SignerDeterministicEncodingAndExpiry]' started.
+Test Case '-[LingoCoreTests.FoundationTests testR2SignerDeterministicEncodingAndExpiry]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testSQLiteBoundValuesAndRollback]' started.
+Test Case '-[LingoCoreTests.FoundationTests testSQLiteBoundValuesAndRollback]' passed (0.003 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testSRTBOMMultilineVariantsAndMissingChinese]' started.
+Test Case '-[LingoCoreTests.FoundationTests testSRTBOMMultilineVariantsAndMissingChinese]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testUserDatabaseSchemaPersistenceAndNoSecrets]' started.
+Test Case '-[LingoCoreTests.FoundationTests testUserDatabaseSchemaPersistenceAndNoSecrets]' passed (0.007 seconds).
+Test Suite 'FoundationTests' passed at 2026-10-15 23:39:49.737.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.053 (0.054) seconds
+Test Suite 'LingoholismPackageTests.xctest' passed at 2026-10-15 23:39:49.737.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.053 (0.054) seconds
+Test Suite 'All tests' passed at 2026-10-15 23:39:49.737.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.053 (0.055) seconds
+ECDICT proof: run -> run; ran -> run; babies -> baby; figure out -> figure out; read-only write rejected
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

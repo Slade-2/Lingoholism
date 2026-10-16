@@ -33,3 +33,11 @@ local-config.*
 /MediaCache/
 /SubtitleCache/
 /QA/Captures/
+*.p8
+*.keystore
+*.mobileprovision
+*.provisionprofile
+*.local.json
+*.local.plist
+/LocalConfig/
+/KeychainExports/

@@ -1,0 +1,88 @@
+import SwiftUI
+
+struct RootWindowView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var search=false
+    var body: some View {
+        HStack(spacing:0) {
+            sidebar.frame(width:LingoLayout.sidebar)
+            Rectangle().fill(LingoColors.border).frame(width:1)
+            VStack(spacing:0) {
+                toolbar.frame(height:LingoLayout.toolbarHeight)
+                Rectangle().fill(LingoColors.border).frame(height:1)
+                if let error=model.startupError {
+                    StatePanel(state:.error,title:"本地数据暂时不可用",detail:error,actionTitle:"重试",action:{ model.reload() }).padding(LingoSpacing.s8)
+                } else { content.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading) }
+                if let error=model.persistenceError { Text(error).font(LingoTypography.body).foregroundStyle(LingoColors.danger).padding(LingoSpacing.s3) }
+            }
+        }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
+            .preferredColorScheme(.light)
+            .sheet(isPresented:$search) { GlobalSearchView().environmentObject(model) }
+            .background(Button("") { search=true }.keyboardShortcut("k",modifiers:.command).hidden())
+    }
+    private var sidebar: some View {
+        VStack(alignment:.leading,spacing:LingoSpacing.s6) {
+            HStack(spacing:LingoSpacing.s2) {
+                Text("L").font(.system(size:14,weight:.bold)).foregroundStyle(LingoColors.surface).frame(width:28,height:28).background(LingoColors.brandSolid).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
+                Text("Lingoholism").font(LingoTypography.cardTitle)
+            }.padding(.horizontal,LingoSpacing.s2).padding(.top,LingoSpacing.s6)
+            VStack(spacing:LingoSpacing.s1) {
+                ForEach(Route.navigation) { route in
+                    Button { model.route=route } label: {
+                        Label(route.title,systemImage:route.symbol).font(.system(size:13,weight:active(route) ? .semibold : .regular))
+                            .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,LingoSpacing.s3).frame(height:40)
+                            .foregroundStyle(active(route) ? LingoColors.brandText : LingoColors.textSecondary)
+                            .background(active(route) ? LingoColors.brandSoft : .clear).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
+                    }.buttonStyle(.plain).accessibilityLabel(route.title).accessibilityAddTraits(active(route) ? .isSelected : [])
+                }
+            }
+            Spacer()
+            VStack(alignment:.leading,spacing:LingoSpacing.s2) {
+                Label("\(model.stats.streak) 天",systemImage:"flame").font(LingoTypography.cardTitle)
+                Text("连续学习记录").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
+                if model.reminder && model.due>0 { Text("今天有 \(model.due) 个词待复习").font(LingoTypography.supporting).foregroundStyle(LingoColors.brandText) }
+            }.padding(LingoSpacing.s4).frame(maxWidth:.infinity,alignment:.leading).background(LingoColors.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
+            Label("本地优先 · 自用版",systemImage:"internaldrive").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
+        }.padding(LingoSpacing.s3).padding(.bottom,LingoSpacing.s3).background(LingoColors.sidebar)
+    }
+    private func active(_ route: Route) -> Bool { model.route == route || (route == .library && [.video,.word].contains(model.route)) || (route == .podcasts && model.route == .audio) }
+    private var toolbar: some View {
+        HStack(spacing:LingoSpacing.s4) {
+            Text("Lingoholism").font(LingoTypography.cardTitle)
+            Image(systemName:"chevron.right").foregroundStyle(LingoColors.textTertiary)
+            Text(model.route.title).foregroundStyle(LingoColors.textSecondary)
+            Spacer()
+            Button { search=true } label: {
+                HStack { Image(systemName:"magnifyingglass"); Text("搜索媒体、词汇…"); Spacer(); Text("⌘ K").font(LingoTypography.caption) }
+                    .foregroundStyle(LingoColors.textTertiary).padding(LingoSpacing.s3).frame(width:300).background(LingoColors.surfaceSubtle).clipShape(RoundedRectangle(cornerRadius:LingoRadius.field))
+            }.buttonStyle(.plain).accessibilityLabel("全局搜索，Command K")
+            Spacer()
+            Menu("M1 视图检查") { ForEach(Route.allCases) { route in Button(route.title) { model.route=route } } }.menuStyle(.borderlessButton).fixedSize()
+        }.padding(.horizontal,LingoSpacing.s8)
+    }
+    @ViewBuilder private var content: some View {
+        switch model.route {
+        case .home: HomeView()
+        case .library: LibraryView()
+        case .podcasts: PodcastsView()
+        case .video,.word: VideoSkeletonView(showWord:model.route == .word)
+        case .audio: AudioSkeletonView()
+        case .vocabulary: VocabularySkeletonView()
+        case .review: ReviewSkeletonView()
+        case .settings: SettingsView()
+        }
+    }
+}
+struct GlobalSearchView: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var query=""
+    @FocusState private var focused: Bool
+    var body: some View {
+        VStack(alignment:.leading,spacing:LingoSpacing.s5) {
+            HStack { Text("全局搜索").font(LingoTypography.sectionTitle); Spacer(); Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction) }
+            LingoSearchField(prompt:"媒体标题或生词",text:$query).focused($focused)
+            StatePanel(title:query.isEmpty ? "资料库和词汇本还是空的" : "没有找到结果",detail:"M1 尚未接入媒体与生词写入；搜索界面不注入演示数据。")
+        }.padding(LingoSpacing.s6).frame(width:560).onAppear { focused=true }
+    }
+}
