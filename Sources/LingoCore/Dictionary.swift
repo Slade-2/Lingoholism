@@ -10,7 +10,11 @@ public struct WordDefinition: Equatable {
 }
 public final class DictionaryService {
     private let database: SQLiteDatabase
-    public init(url: URL) throws { database = try SQLiteDatabase(url: url, readOnly: true) }
+    public let maximumPhraseWords: Int
+    public init(url: URL) throws {
+        database = try SQLiteDatabase(url: url, readOnly: true)
+        maximumPhraseWords=Int(try database.rows("SELECT MAX(length(word)-length(replace(word,' ',''))+1) AS count FROM entries").first?["count"] ?? "1") ?? 1
+    }
     public var version: String { (try? database.rows("SELECT value FROM metadata WHERE key='version'").first?["value"]) ?? "未知" }
     public static func normalize(_ text: String) -> String {
         text.lowercased().replacingOccurrences(of: "’", with: "'").trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))

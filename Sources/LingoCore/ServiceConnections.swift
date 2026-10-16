@@ -43,7 +43,7 @@ public struct NetworkFailure: LocalizedError {
     public var errorDescription: String? { "服务拒绝访问（HTTP \(status)），请检查密钥和权限。" }
 }
 public enum PrivateNetwork {
-    public static func get(_ url: URL, bearer: String? = nil) async throws -> Data {
+    public static func get(_ url: URL, bearer: String? = nil, body: Data? = nil) async throws -> Data {
         let configuration=URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest=20
         configuration.timeoutIntervalForResource=30
@@ -51,7 +51,8 @@ public enum PrivateNetwork {
         configuration.urlCache=nil
         let session=URLSession(configuration:configuration,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
-        var request=URLRequest(url:url); request.httpMethod="GET"
+        var request=URLRequest(url:url); request.httpMethod=body == nil ? "GET" : "POST"; request.httpBody=body
+        if body != nil { request.setValue("application/json",forHTTPHeaderField:"Content-Type") }
         if let bearer { request.setValue("Bearer \(bearer)",forHTTPHeaderField:"Authorization") }
         do {
             let (data,response)=try await session.data(for:request)
@@ -65,6 +66,7 @@ public enum PrivateNetwork {
             }
         } catch let error as NetworkFailure { throw error }
         catch let error as LingoError { throw error }
+        catch let error as URLError where body != nil { throw error }
         catch { throw LingoError.message("网络连接失败，请检查网络后重试。") }
     }
 }

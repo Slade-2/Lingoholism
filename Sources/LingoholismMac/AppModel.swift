@@ -14,6 +14,8 @@ enum Route: String, CaseIterable, Identifiable {
 }
 @MainActor final class AppModel: ObservableObject {
     let playback=PlaybackCoordinator()
+    let lookup: WordLookupModel
+    var lookupDictionaryURL: URL? { dictionaryURL }
     @Published var route: Route = .home
     @Published var startupError: String?
     @Published var persistenceError: String?
@@ -52,7 +54,8 @@ enum Route: String, CaseIterable, Identifiable {
     private(set) var store: UserStore?
     private(set) var dictionary: DictionaryService?
     private let keychain=KeychainStore()
-    init(dataDirectory: URL? = nil, dictionaryURL: URL? = nil) {
+    init(dataDirectory: URL? = nil, dictionaryURL: URL? = nil,lookup: WordLookupModel? = nil) {
+        self.lookup=lookup ?? WordLookupModel()
         self.dataDirectory=dataDirectory
         self.dictionaryURL=dictionaryURL ?? Bundle.main.url(forResource:"ecdict",withExtension:"sqlite")
         reload()

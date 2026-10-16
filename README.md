@@ -60,3 +60,8 @@ M2 增加 R2 索引/封面/字幕缓存与回退、真实媒体仓储、本地�
 交付只能运行 `Tools/build_app.sh Debug`（或 `Release`）；在Xcode构建阶段使用现有 `R2-Tools Dev` 固定证书签名，随后校验签名及证书指纹，整体替换 `build/Lingoholism.app`。运行中的固定App需先退出。禁止ad-hoc交付，不允许身份缺失时回退；证书详细信息写入被忽略的 `build/signing-info.txt`。
 
 新固定身份第一次访问旧Keychain条目时，用户仍需在系统提示中“始终允许”。此流程不修改访问控制、不迁移密钥、不关闭系统校验。[签名交付记录](Docs/Stable-Signing.md)
+
+
+## M4 查词链
+
+字幕英文点词共用本地ECDICT、独立DeepSeek语境解释、原句缓存与幂等生词保存；点词默认不停播。真实AI本轮经用户选择未验证，详见[交付与验收限制](Docs/M4-Delivery.md)。

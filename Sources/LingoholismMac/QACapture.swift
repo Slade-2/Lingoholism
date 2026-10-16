@@ -15,7 +15,7 @@ import LingoCore
 @MainActor enum QACapture {
     static func start() {
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let model=AppModel(dataDirectory:URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("LingoQA-\(UUID().uuidString)"),dictionaryURL:root.appendingPathComponent("DictionaryData/ecdict.sqlite"))
+        let model=AppModel(dataDirectory:URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("LingoQA-\(UUID().uuidString)"),dictionaryURL:root.appendingPathComponent("DictionaryData/ecdict.sqlite"),lookup:ProcessInfo.processInfo.arguments.contains("--lookup-states") ? WordLookupModel(loadSecrets:{ ServiceSecrets() }) : nil)
         let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1360,height:840),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
         window.title="Lingoholism QA"
         window.titleVisibility = .hidden
@@ -156,6 +156,21 @@ import LingoCore
                             try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-"+name+".png"))
                         }
                         model.english=true;model.chinese=true
+                    }
+                    if arguments.contains("--lookup-states"),route == .audio,let item=model.selectedMedia {
+                        await model.playback.load(item,model:model)
+                        model.english=true;model.chinese=true
+                        for target in ["it's","gonna"] {
+                            guard let cue=model.playback.cues.first(where:{ SubtitleTokenizer.tokens($0.english).contains(where:{ $0.text.lowercased() == target }) }),let token=SubtitleTokenizer.tokens(cue.english).first(where:{$0.text.lowercased() == target}) else { continue }
+                            model.playback.seek(Double(cue.startMs)/1000+0.1)
+                            try await Task.sleep(for:.milliseconds(400))
+                            model.playback.clock.cueIndex=model.playback.cues.firstIndex(where:{$0.id == cue.id})
+                            model.lookup.select(anchor:"overlay:"+cue.id+":"+String(token.id),cue:cue,offset:token.id,model:model)
+                            try await Task.sleep(for:.milliseconds(500))
+                            view.layoutSubtreeIfNeeded()
+                            try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-lookup-"+target.replacingOccurrences(of:"'",with:"")+".png"))
+                            model.lookup.close()
+                        }
                     }
                     if route == .home || route == .settings,let scroll=findScroll(view),let document=scroll.documentView {
                         for fraction in route == .settings ? [0.5,1.0] : [1.0] {

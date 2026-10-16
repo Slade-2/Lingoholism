@@ -7,6 +7,7 @@ struct PlayerPage: View {
     let audio: Bool
     @State private var cinema=false
     @State private var tab="字幕"
+    @State private var audioDetails=false
     var body: some View {
         Group {
             if let item=model.selectedMedia {
@@ -19,6 +20,7 @@ struct PlayerPage: View {
                             SubtitlePreferences()
                             SubtitleOverlay(coordinator:model.playback)
                             NotesPanel(coordinator:model.playback)
+                            if audioDetails { WordDetailPanel(lookup:model.lookup) }
                         }.padding(LingoSpacing.s6) }.frame(minWidth:500,maxWidth:.infinity)
                         TranscriptView(coordinator:model.playback).frame(maxWidth:.infinity)
                     } else {
@@ -26,7 +28,7 @@ struct PlayerPage: View {
                             HStack { Text(item.title).font(LingoTypography.sectionTitle).lineLimit(1);Spacer();Button(cinema ? "学习模式" : "影院模式") { cinema.toggle() }.buttonStyle(LingoButtonStyle()) }
                             ZStack(alignment:.bottom) {
                                 NativePlayerSurface(player:model.playback.player).frame(minHeight:140,maxHeight:.infinity)
-                                SubtitleOverlay(coordinator:model.playback).padding(LingoSpacing.s3).allowsHitTesting(false)
+                                SubtitleOverlay(coordinator:model.playback).padding(LingoSpacing.s3)
                             }.background(LingoColors.textPrimary).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
                             PlaybackControls(coordinator:model.playback)
                             TranscriptView(coordinator:model.playback).frame(minHeight:120,maxHeight:220)
@@ -37,14 +39,18 @@ struct PlayerPage: View {
                                 ChipBar(values:["字幕","笔记","词汇"],selection:$tab)
                                 if tab == "字幕" { SubtitlePreferences();TranscriptView(coordinator:model.playback) }
                                 else if tab == "笔记" { NotesPanel(coordinator:model.playback) }
-                                else { StatePanel(title:"词汇",detail:"点词查词将在查词里程碑接入。") }
+                                else { WordDetailPanel(lookup:model.lookup) }
                             }.padding(LingoSpacing.s4).frame(width:LingoLayout.inspectorWidth).frame(maxHeight:.infinity,alignment:.top)
                         }
                     }
-                }.overlay(alignment:.top) { PlayerStatus(coordinator:model.playback) }
+                }.coordinateSpace(name:"word-player")
+                    .overlayPreferenceValue(WordAnchorKey.self) { anchor in WordPopoverLayer(lookup:model.lookup,anchor:anchor) }
+                    .overlay(alignment:.top) { PlayerStatus(coordinator:model.playback) }
                     .background(PlayerKeyboard(coordinator:model.playback,model:model))
                     .task(id:item.id) { await model.playback.load(item,model:model) }
-                    .onDisappear { model.playback.pause() }
+                    .onDisappear { model.lookup.close();model.playback.pause() }
+                    .onReceive(model.playback.clock.$cueIndex.removeDuplicates().dropFirst()) { _ in model.lookup.close() }
+                    .onReceive(model.lookup.$showDetails) { show in if show { tab="词汇";cinema=false;audioDetails=true;model.lookup.showDetails=false } }
             } else { StatePanel(title:"尚未选择媒体",detail:"从资料库选择一个视频或音频。",actionTitle:"打开资料库",action:{ model.route = .library }) }
         }
     }
@@ -136,7 +142,7 @@ struct SubtitleOverlay: View {
         let chinese=SubtitleTimeline.activeIndex(at:Int(clock.position*1000),in:coordinator.chineseCues).map { coordinator.chineseCues[$0].chinese } ?? ""
         if (model.english && !english.isEmpty) || (model.chinese && !chinese.isEmpty) {
             VStack(spacing:LingoSpacing.s2) {
-                if model.english,!english.isEmpty { Text(english).font(LingoTypography.subtitleEn) }
+                if model.english,!english.isEmpty,let index=clock.cueIndex { SubtitleWords(cue:coordinator.cues[index],location:"overlay",overlay:true) }
                 if model.chinese,!chinese.isEmpty { Text(chinese).font(LingoTypography.subtitleCn) }
             }.multilineTextAlignment(.center).foregroundStyle(LingoColors.surface).padding(LingoSpacing.s2).background(LingoColors.textPrimary.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
         }
@@ -147,6 +153,7 @@ struct TranscriptView: View {
     @ObservedObject var coordinator: PlaybackCoordinator
     @ObservedObject private var clock: PlaybackClock
     @State private var following=true
+    @State private var instanceID=UUID().uuidString
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
     var body: some View {
         VStack(alignment:.leading,spacing:LingoSpacing.s2) {
@@ -157,9 +164,19 @@ struct TranscriptView: View {
                 ScrollViewReader { reader in
                     ScrollView { LazyVStack(alignment:.leading,spacing:LingoSpacing.s2) {
                         ForEach(Array(coordinator.cues.enumerated()),id:\.element.id) { index,cue in
-                            Button { coordinator.seek(Double(cue.startMs)/1000) } label: {
-                                HStack(alignment:.top) { Text(PlaybackControls.time(Double(cue.startMs)/1000)).monospacedDigit().font(LingoTypography.caption);VStack(alignment:.leading,spacing:LingoSpacing.s1) { if !cue.english.isEmpty { Text(cue.english) };if !cue.chinese.isEmpty { Text(cue.chinese).font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary) } };Spacer(minLength:0) }.padding(LingoSpacing.s3).frame(maxWidth:.infinity,alignment:.leading).background(clock.cueIndex == index ? LingoColors.brandSoft : LingoColors.surfaceSubtle).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
-                            }.buttonStyle(.plain).id(cue.id)
+                            HStack(alignment:.top) {
+                                Text(PlaybackControls.time(Double(cue.startMs)/1000)).monospacedDigit().font(LingoTypography.caption).allowsHitTesting(false)
+                                VStack(alignment:.leading,spacing:LingoSpacing.s1) {
+                                    if !cue.english.isEmpty { SubtitleWords(cue:cue,location:"transcript-"+instanceID) }
+                                    if !cue.chinese.isEmpty { Text(cue.chinese).font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary).allowsHitTesting(false) }
+                                };Spacer(minLength:0)
+                            }.padding(LingoSpacing.s3).frame(maxWidth:.infinity,alignment:.leading)
+                                .background {
+                                    Button { coordinator.seek(Double(cue.startMs)/1000) } label: {
+                                        RoundedRectangle(cornerRadius:LingoRadius.control).fill(clock.cueIndex == index ? LingoColors.brandSoft : LingoColors.surfaceSubtle).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).accessibilityLabel("跳到字幕，"+cue.english)
+                                }.id(cue.id)
+
                         }
                     } }.simultaneousGesture(DragGesture(minimumDistance:2).onChanged { _ in following=false })
                         .background(ScrollIntentObserver { following=false })
@@ -209,6 +226,8 @@ struct PlayerKeyboard: NSViewRepresentable {
             if window.firstResponder is NSTextView || window.firstResponder is NSTextField { return event }
             if let input=window.firstResponder as? NSTextInputClient,input.hasMarkedText() { return event }
             guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else { return event }
+            if event.keyCode == 53,model.lookup.anchor != nil { model.lookup.close();return nil }
+            if model.lookup.anchor != nil && [48,36,49].contains(event.keyCode) { return event }
             switch event.keyCode {
             case 49:coordinator.toggle()
             case 123: if event.modifierFlags.contains(.shift) { coordinator.seek(coordinator.clock.position-15) } else { coordinator.sentence(-1) }
@@ -228,4 +247,12 @@ struct PlayerKeyboard: NSViewRepresentable {
     func updateNSView(_ nsView: NSView,context: Context) {}
     static func dismantleNSView(_ nsView: NSView,coordinator: Coordinator) { if let monitor=coordinator.monitor { NSEvent.removeMonitor(monitor) };if let retry=coordinator.retry { NotificationCenter.default.removeObserver(retry) } }
     final class Coordinator { var monitor: Any?;var retry: NSObjectProtocol? }
+}
+
+struct WordDetailPanel: View {
+    @ObservedObject var lookup: WordLookupModel
+    var body: some View {
+        if lookup.cue != nil { WordPopover(lookup:lookup,detail:true) }
+        else { StatePanel(title:"尚未选择单词",detail:"点字幕中的英文单词查看词典与本句解释。") }
+    }
 }

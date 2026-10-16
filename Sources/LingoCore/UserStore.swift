@@ -103,6 +103,21 @@ public final class UserStore {
         try database.execute("INSERT INTO notes (id,created_at,updated_at,media_id,time_ms,text) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,updated_at=excluded.updated_at",[id,stamp,stamp,mediaID,String(timeMs),text])
     }
     public func deleteNote(id: String) throws { try database.execute("DELETE FROM notes WHERE id=?",[id]) }
+    public func cachedExplanation(lemma: String,sentence: String) throws -> String? {
+        try database.rows("SELECT explanation FROM ai_cache WHERE context_hash=? AND model=?",[ContextCacheKey.make(lemma:lemma,sentence:sentence),DeepSeekConnection.model]).first?["explanation"]
+    }
+    public func cacheExplanation(_ text: String,lemma: String,sentence: String) throws {
+        let now=ISO8601DateFormatter().string(from:Date())
+        try database.execute("INSERT INTO ai_cache (id,created_at,updated_at,context_hash,lemma,sentence,explanation,model) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(context_hash) DO UPDATE SET explanation=excluded.explanation,model=excluded.model,updated_at=excluded.updated_at",[UUID().uuidString,now,now,ContextCacheKey.make(lemma:lemma,sentence:sentence),DictionaryService.normalize(lemma),sentence,text,DeepSeekConnection.model])
+    }
+    public func vocabulary(lemma: String) throws -> [String:String]? {
+        try database.rows("SELECT * FROM vocabulary WHERE lemma=? COLLATE NOCASE",[DictionaryService.normalize(lemma)]).first
+    }
+    public func saveVocabulary(_ entry: VocabularyEntry) throws {
+        guard !entry.lemma.isEmpty else { throw LingoError.message("请先选择一个英文单词。") }
+        let now=ISO8601DateFormatter().string(from:Date())
+        try database.execute("INSERT INTO vocabulary (id,created_at,updated_at,lemma,display_form,phonetic,part_of_speech,meaning_zh,definition_en,ai_explanation,sentence_en,sentence_zh,source_media_id,source_cue_id,sentence_start_ms,sentence_end_ms,due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lemma) DO NOTHING",[UUID().uuidString,now,now,entry.lemma,entry.displayForm,entry.phonetic,entry.partOfSpeech,entry.chinese,entry.english,entry.explanation,entry.sentenceEN,entry.sentenceZH,entry.mediaID,entry.cueID,entry.startMs.map(String.init),entry.endMs.map(String.init),now])
+    }
     public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","playback.speed","lookup.pause","transcript.follow","review.reminder"]
     private static let identity = "id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL"
     private static let schema = [

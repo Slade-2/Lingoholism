@@ -106,3 +106,12 @@
 - 用户明确确认Release再次出现钥匙串授权框，免弹窗目标失败；两次同散列Debug通过不足以代表后续代码变化通过。
 - 只读SecKeychainItemCopyAccess/SecACLCopyContents本App条目的授权元数据，不请求密码数据；发现partition list仅含当前Release cdhash，以及多个历史可信应用路径。结合本机man security对额外ACL限制的说明，与再次授权现象吻合；无前次ACL快照，不把推断说成完整证明。
 - 更新Docs/Stable-Signing.md纠正验收状态；未改功能代码、访问控制/partition list、证书信任或密钥。固定签名构建本身仍通过，但不能宣称弹窗问题解决。仅文档变更，git diff --check通过，未重复运行18项测试。
+
+## 2026-10-16 · M4 查词链
+
+- 按本轮授权将M3 fast-forward到main=d01d53e，推送回读，再建codex/m4-word-lookup；本轮只在M4分支，不合并、不建PR、不进入M5。
+- 共用SubtitleWord/Flow/WordPopover与WordLookupModel接三处字幕；保留UTF16范围、撇号/连字符与标点，actor词典最长短语、原句高亮；固定314/16/420窗口内锚点翻转夹取，独立按钮层避免点词跳播，默认不暂停、不替换AVPlayer。
+- 固定DeepSeek Chat Completions/thinking disabled/原句绑定，独立AI状态与generation隔离；SHA256上下文缓存、lemma唯一生词与完整来源字段保存、en-US TTS、同源详情。无Key/离线保留词典。Keychain仍只读原有条目，不改ACL。
+- 错误修正：Mac测试不能调用internal SubtitleCue初始化，改SRTParser构造；原生popover无法保证窗口内安全边界，改同窗口浮层；两份视频列表anchor冲突加各自实例ID；网络层吞URLError影响离线态，POST保留类型；替换catch时误加到索引解码导致编译失败，定位移除；补字幕flow多行和居中。CUA AX元素旧索引失效改刷新/实际坐标，未绕过工具。
+- 最终28测试0失败；Debug/Release固定身份clean build与strict/deep成功，唯一build/Lingoholism.app。真实GUI it's查词位置仍1:06、保存已收录计数1、同源音频详情和Esc关闭；播放中点旧字幕66.8→71.4秒仍播放，最后暂停。两尺寸截图只放忽略目录，未将素材/用户库入Git。
+- 用户明确选择本轮真实AI未验证；Keychain等待不伪装成无Key或成功。真实视频点词、全屏真实边界、完整VoiceOver/Tab与长期性能仍未验证，详见Docs/M4-Delivery.md。用户授权素材本地视频缺字幕，不挪用别的字幕补假验收。R2-Tools与设计包未改。
