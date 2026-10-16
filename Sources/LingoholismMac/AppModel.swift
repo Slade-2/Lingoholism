@@ -27,7 +27,7 @@ enum Route: String, CaseIterable, Identifiable {
     @Published var english=true
     @Published var chinese=true
     @Published var speed=1.0
-    @Published var pauseLookup=false
+    @Published var pauseLookup=true
     @Published var autoFollow=true
     @Published var reminder=true
     @Published var lastSync="尚未同步"
@@ -73,7 +73,7 @@ enum Route: String, CaseIterable, Identifiable {
             english=try store?.setting("subtitle.en") != "false"
             chinese=try store?.setting("subtitle.zh") != "false"
             speed=Double(try store?.setting("playback.speed") ?? "1") ?? 1
-            pauseLookup=try store?.setting("lookup.pause") == "true"
+            pauseLookup=try store?.setting("lookup.pause") != "false"
             autoFollow=try store?.setting("transcript.follow") != "false"
             reminder=try store?.setting("review.reminder") != "false"
             lastSync=try store?.setting("r2.lastSync") ?? "尚未同步"

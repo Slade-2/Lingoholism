@@ -48,8 +48,8 @@ struct PlayerPage: View {
                     .overlay(alignment:.top) { PlayerStatus(coordinator:model.playback) }
                     .background(PlayerKeyboard(coordinator:model.playback,model:model))
                     .task(id:item.id) { await model.playback.load(item,model:model) }
-                    .onDisappear { model.lookup.close();model.playback.pause() }
-                    .onReceive(model.playback.clock.$cueIndex.removeDuplicates().dropFirst()) { _ in model.lookup.close() }
+                    .onDisappear { model.lookup.close(allowResume:false);model.lookup.hideHover();model.playback.pause() }
+                    .onReceive(model.playback.clock.$cueIndex.removeDuplicates().dropFirst()) { _ in model.lookup.close();model.lookup.hideHover() }
                     .onReceive(model.lookup.$showDetails) { show in if show { tab="词汇";cinema=false;audioDetails=true;model.lookup.showDetails=false } }
             } else { StatePanel(title:"尚未选择媒体",detail:"从资料库选择一个视频或音频。",actionTitle:"打开资料库",action:{ model.route = .library }) }
         }
@@ -178,8 +178,8 @@ struct TranscriptView: View {
                                 }.id(cue.id)
 
                         }
-                    } }.simultaneousGesture(DragGesture(minimumDistance:2).onChanged { _ in following=false })
-                        .background(ScrollIntentObserver { following=false })
+                    } }.simultaneousGesture(DragGesture(minimumDistance:2).onChanged { _ in following=false;model.lookup.hideHover() })
+                        .background(ScrollIntentObserver { following=false;model.lookup.hideHover() })
                         .onChange(of:clock.cueIndex) { _,index in if following && model.autoFollow,let index { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
                         .onChange(of:following) { _,value in if value,let index=clock.cueIndex { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
                 }
@@ -227,7 +227,7 @@ struct PlayerKeyboard: NSViewRepresentable {
             if let input=window.firstResponder as? NSTextInputClient,input.hasMarkedText() { return event }
             guard event.modifierFlags.intersection([.command,.control,.option]).isEmpty else { return event }
             if event.keyCode == 53,model.lookup.anchor != nil { model.lookup.close();return nil }
-            if model.lookup.anchor != nil && [48,36,49].contains(event.keyCode) { return event }
+            if model.lookup.anchor != nil && [48,36].contains(event.keyCode) { return event }
             switch event.keyCode {
             case 49:coordinator.toggle()
             case 123: if event.modifierFlags.contains(.shift) { coordinator.seek(coordinator.clock.position-15) } else { coordinator.sentence(-1) }

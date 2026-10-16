@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LingoCore
 @testable import LingoVisualQA
 
@@ -61,6 +62,59 @@ import LingoCore
                 XCTAssertTrue(safe.contains(result.frame));XCTAssertEqual(result.frame.width,314)
                 XCTAssertEqual(result.above,point.y>size.height/2)
             }
+        }
+    }
+
+    func testHoverIsDelayedPureLocalAndUpgradeUsesFullLookup() async throws {
+        var secretReads=0,networkCalls=0
+        let lookup=WordLookupModel(loadSecrets:{ secretReads+=1;return ServiceSecrets() },requestExplanation:{ _,_,_ in networkCalls+=1;return "fixture" })
+        let model=model(lookup),cue=cue("We figure out why.")
+        model.playback.clock.playing=true
+        lookup.hover(anchor:"hover",cue:cue,offset:3,model:model)
+        try await Task.sleep(for:.milliseconds(100))
+        XCTAssertNil(lookup.hoverPreview)
+        lookup.leaveHoverWord("hover")
+        try await Task.sleep(for:.milliseconds(450))
+        XCTAssertNil(lookup.hoverPreview)
+        lookup.hover(anchor:"hover",cue:cue,offset:10,model:model)
+        for _ in 0..<200 {
+            if lookup.hoverPreview != nil { break }
+            try await Task.sleep(for:.milliseconds(10))
+        }
+        XCTAssertEqual(lookup.hoverPreview?.word,"figure out")
+        XCTAssertEqual(secretReads,0);XCTAssertEqual(networkCalls,0)
+        XCTAssertTrue(model.playback.clock.playing);XCTAssertNil(lookup.anchor)
+        lookup.select(anchor:"click",cue:cue,offset:10,model:model)
+        XCTAssertNil(lookup.hoverPreview);XCTAssertFalse(model.playback.clock.playing)
+        try await finish(lookup)
+        XCTAssertEqual(secretReads,1);XCTAssertEqual(networkCalls,0)
+    }
+    func testCacheHitDoesNotReadKeychainAndNewSentenceMisses() async throws {
+        var reads=0,calls=0
+        let lookup=WordLookupModel(loadSecrets:{ reads+=1;return ServiceSecrets(deepSeekKey:"TESTONLY") },requestExplanation:{ _,_,_ in calls+=1;return "fixture explanation" })
+        let model=model(lookup)
+        lookup.select(anchor:"a",cue:cue("It's chaotic."),offset:5,model:model);try await finish(lookup)
+        lookup.close()
+        lookup.select(anchor:"b",cue:cue("It's chaotic."),offset:5,model:model);try await finish(lookup)
+        XCTAssertEqual(reads,1);XCTAssertEqual(calls,1);XCTAssertEqual(lookup.ai,.ready("fixture explanation",cached:true))
+        lookup.select(anchor:"c",cue:cue("A chaotic day."),offset:2,model:model);try await finish(lookup)
+        XCTAssertEqual(reads,2);XCTAssertEqual(calls,2)
+    }
+
+    func testMediaCardsHaveEqualHeightForEverySourceAndState() {
+        let model=model(WordLookupModel(loadSecrets:{ ServiceSecrets() }))
+        for width: CGFloat in [220,260,404] {
+            var heights: [CGFloat]=[]
+            for source in [ContentItem.Source.local,.r2] {
+                for kind in [LibraryItem.Kind.video,.audio] {
+                    var item=ContentItem(id:UUID().uuidString,title:kind == .video ? "Short" : String(repeating:"Long title ",count:12),kind:kind,source:source,addedAt:"",mediaKey:"",englishKey:source == .r2 ? "en" : nil,chineseKey:source == .r2 ? "zh" : nil,durationMs:source == .r2 ? nil : 120000)
+                    item.missing=source == .local;item.difficulty=source == .local ? "中级" : nil
+                    let view=NSHostingView(rootView:ContentTile(item:item).environmentObject(model).frame(width:width))
+                    heights.append(view.fittingSize.height)
+                }
+            }
+            XCTAssertGreaterThan(heights[0],200)
+            for height in heights { XCTAssertEqual(height,heights[0],accuracy:0.5) }
         }
     }
 

@@ -36,21 +36,32 @@ struct ContentTile: View {
             Button { model.openContent(item) } label: {
                 VStack(alignment:.leading,spacing:LingoSpacing.s3) {
                     ContentArtwork(item:item).aspectRatio(1.5,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
-                    HStack { Text(item.title).font(LingoTypography.cardTitle).lineLimit(2);Spacer();Image(systemName:item.kind == .audio ? "headphones" : "play.rectangle") }
-                    HStack { Text(item.source == .r2 ? "R2" : "本地").foregroundStyle(item.source == .r2 ? LingoColors.brandText : LingoColors.textSecondary);Text(item.kind == .video ? "视频" : "播客");Text(item.category ?? "未分类") }.font(LingoTypography.supporting)
-                    if let progress=item.progress { ProgressView(value:progress).tint(LingoColors.brand);Text("\(Int(progress*100))% · 剩余 \(time(item.remainingMs))").font(LingoTypography.supporting) }
-                    else { Text("时长 \(time(item.durationMs)) · 尚无播放进度").font(LingoTypography.supporting) }
-                    HStack { if item.englishKey == nil { Text("缺英文字幕") };if item.chineseKey == nil { Text("缺中文字幕") };if item.missing { Text("文件缺失") } }.font(LingoTypography.caption).foregroundStyle(LingoColors.warning)
-                    if let difficulty=item.difficulty { Text(difficulty).font(LingoTypography.caption) }
+                    HStack(alignment:.top) { Text(item.title).font(LingoTypography.cardTitle).lineLimit(2);Spacer(minLength:4);Image(systemName:item.kind == .audio ? "headphones" : "play.rectangle") }.frame(height:36,alignment:.top)
+                    HStack(spacing:LingoSpacing.s1) {
+                        MediaTag(text:item.source == .r2 ? "R2" : "本地",tone:item.source == .r2 ? .blue : .neutral)
+                        MediaTag(text:item.kind == .video ? "视频" : "音频",tone:item.kind == .video ? .blue : .audio)
+                        MediaTag(text:(item.category?.isEmpty == false ? item.category! : "未分类"),tone:.neutral).frame(maxWidth:.infinity,alignment:.leading)
+                        if let difficulty=item.difficulty { MediaTag(text:difficulty,tone:.neutral) }
+                    }.frame(height:24)
+                    VStack(alignment:.leading,spacing:LingoSpacing.s2) {
+                        ProgressView(value:item.progress ?? 0).tint(LingoColors.brand)
+                        Text(item.progress.map { "\(Int($0*100))% · 剩余 \(time(item.remainingMs))" } ?? "时长 \(time(item.durationMs)) · 尚无播放进度").font(LingoTypography.supporting).lineLimit(1)
+                    }.frame(height:36,alignment:.top)
+                    HStack(spacing:LingoSpacing.s1) {
+                        if item.englishKey == nil { MediaTag(text:"缺英文字幕",tone:.warning) }
+                        if item.chineseKey == nil { MediaTag(text:"缺中文字幕",tone:.warning) }
+                        if item.missing { MediaTag(text:"文件缺失",tone:.warning) }
+                    }.frame(height:24)
+
                 }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityElement(children:.ignore).accessibilityAddTraits(.isButton).accessibilityLabel("\(item.title)，\(item.source == .r2 ? "R2" : "本地")")
-            if item.source == .local {
-                HStack {
+            HStack {
+                if item.source == .local {
                     Button("编辑") { difficulty=item.difficulty ?? "";category=item.category ?? "";edit=true }.buttonStyle(LingoButtonStyle())
                     if item.missing { Button("重新定位") { model.relocate(item) }.buttonStyle(LingoButtonStyle()) }
                     Spacer();Button("移除") { remove=true }.buttonStyle(LingoButtonStyle())
                 }
-            }
+            }.frame(height:32)
         }.padding(LingoSpacing.s3).background {
             Button { model.openContent(item) } label: {
                 RoundedRectangle(cornerRadius:LingoRadius.card).fill(LingoColors.surface).contentShape(Rectangle())
@@ -118,5 +129,18 @@ struct PodcastEpisodeList: View {
                 }
             }
         }
+    }
+}
+
+struct MediaTag: View {
+    enum Tone { case blue,neutral,audio,warning }
+    let text: String
+    let tone: Tone
+    var body: some View {
+        Text(text).font(LingoTypography.caption).lineLimit(1)
+            .padding(.horizontal,LingoSpacing.s2).frame(height:22)
+            .foregroundStyle(tone == .blue ? LingoColors.brandText : tone == .neutral ? LingoColors.textSecondary : LingoColors.textPrimary)
+            .background(tone == .blue ? LingoColors.brandSoft : tone == .audio ? LingoColors.success.opacity(0.12) : tone == .warning ? LingoColors.warning.opacity(0.14) : LingoColors.canvas)
+            .clipShape(Capsule())
     }
 }

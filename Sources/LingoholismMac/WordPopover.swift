@@ -46,7 +46,10 @@ private struct SubtitleWordContent: View {
                     SubtitleWord(lookup:lookup,cue:cue,token:token,location:location,overlay:overlay)
                 } else { Text(token.text).font(overlay ? LingoTypography.subtitleEn : LingoTypography.body).allowsHitTesting(false).layoutValue(key:SubtitleLineBreak.self,value:token.text.contains("\n")) }
             }
-        }.onDisappear { if lookup.anchor?.hasPrefix(location+":"+cue.id+":") == true { lookup.close() } }
+        }.onDisappear {
+            if lookup.anchor?.hasPrefix(location+":"+cue.id+":") == true { lookup.close() }
+            if lookup.hoverPreview?.anchor.hasPrefix(location+":"+cue.id+":") == true { lookup.hideHover() }
+        }
     }
 }
 struct SubtitleWord: View {
@@ -59,17 +62,24 @@ struct SubtitleWord: View {
     @State private var hovering=false
     @FocusState private var wordFocus: Bool
     private var identity: String { location+":"+cue.id+":"+String(token.id) }
-    private var selected: Bool { lookup.anchor != nil && lookup.cue?.id == cue.id && NSLocationInRange(token.id,lookup.range) }
+    private var selected: Bool {
+        (lookup.anchor != nil && lookup.cue?.id == cue.id && NSLocationInRange(token.id,lookup.range)) ||
+        (lookup.hoverPreview?.cueID == cue.id && lookup.hoverPreview.map { NSLocationInRange(token.id,$0.range) } == true)
+    }
     var body: some View {
         Button { lookup.select(anchor:identity,cue:cue,offset:token.id,model:model) } label: {
             Text(token.text).font(overlay ? LingoTypography.subtitleEn : LingoTypography.body)
                 .foregroundStyle(selected ? LingoColors.brandText : overlay ? LingoColors.surface : LingoColors.textPrimary)
                 .background(selected || hovering ? LingoColors.brandSoft : .clear)
                 .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
-        }.buttonStyle(.plain).focusable().focused($wordFocus).onHover { hovering=$0 }
+        }.buttonStyle(.plain).focusable().focused($wordFocus).onHover { inside in
+            hovering=inside
+            if inside { lookup.hover(anchor:identity,cue:cue,offset:token.id,model:model) }
+            else { lookup.leaveHoverWord(identity) }
+        }
 
             .background {
-                if lookup.anchor == identity {
+                if lookup.anchor == identity || (lookup.hoverPreview?.cueID == cue.id && lookup.hoverPreview?.anchor.hasPrefix(location+":"+cue.id+":") == true && lookup.hoverPreview.map { NSLocationInRange(token.id,$0.range) } == true) {
                     GeometryReader { proxy in Color.clear.preference(key:WordAnchorKey.self,value:proxy.frame(in:.named("word-player"))) }
                 }
             }.accessibilityRepresentation {
@@ -143,7 +153,7 @@ struct WordPopover: View {
 
 struct WordAnchorKey: PreferenceKey {
     static var defaultValue: CGRect? = nil
-    static func reduce(value: inout CGRect?,nextValue: () -> CGRect?) { value=nextValue() ?? value }
+    static func reduce(value: inout CGRect?,nextValue: () -> CGRect?) { if let next=nextValue() { value=value.map { $0.union(next) } ?? next } }
 }
 struct WordPopoverLayer: View {
     @EnvironmentObject var model: AppModel
@@ -153,6 +163,7 @@ struct WordPopoverLayer: View {
         GeometryReader { proxy in
             if lookup.anchor != nil,let anchor {
                 let width=LingoLayout.wordPopoverWidth
+                let closeRequest=lookup.requestIdentity
                 let placement=Self.placement(anchor:anchor,size:proxy.size)
                 let height=placement.frame.height,x=placement.frame.midX,y=placement.frame.midY,above=placement.above
                 WordPopover(lookup:lookup).frame(width:width,height:height)
@@ -163,13 +174,22 @@ struct WordPopoverLayer: View {
                         PopoverArrow(up:!above).fill(LingoColors.surface).frame(width:16,height:9)
                             .offset(x:min(max(anchor.midX-x,-width/2+24),width/2-24),y:above ? 8 : -8)
                     }
-                    .background(PopoverDismissObserver { lookup.close() })
+                    .background(PopoverDismissObserver { if lookup.requestIdentity == closeRequest { lookup.close() } }.id(closeRequest))
                     .position(x:x,y:y)
+            } else if let preview=lookup.hoverPreview,let anchor {
+                let placement=Self.placement(anchor:anchor,size:proxy.size,height:164)
+                HoverDictionaryCard(lookup:lookup,preview:preview)
+                    .frame(width:LingoLayout.wordPopoverWidth,height:164)
+                    .background(LingoColors.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
+                    .overlay(RoundedRectangle(cornerRadius:LingoRadius.card).stroke(LingoColors.border,lineWidth:1))
+                    .shadow(color:LingoColors.textPrimary.opacity(0.08),radius:12,x:0,y:8)
+                    .position(x:placement.frame.midX,y:placement.frame.midY)
+                    .background(HoverBoundaryObserver(anchor:anchor,card:placement.frame) { lookup.hideHover() })
             }
         }
     }
-    static func placement(anchor: CGRect,size: CGSize) -> (frame:CGRect,above:Bool) {
-        let width=LingoLayout.wordPopoverWidth,height=min(LingoLayout.wordPopoverMaxHeight,size.height-2*LingoLayout.safeEdge)
+    static func placement(anchor: CGRect,size: CGSize,height preferredHeight: CGFloat = LingoLayout.wordPopoverMaxHeight) -> (frame:CGRect,above:Bool) {
+        let width=LingoLayout.wordPopoverWidth,height=min(preferredHeight,size.height-2*LingoLayout.safeEdge)
         let x=min(max(anchor.midX,width/2+LingoLayout.safeEdge),size.width-width/2-LingoLayout.safeEdge)
         let above=anchor.minY-height-12>=LingoLayout.safeEdge
         let y=min(max(above ? anchor.minY-12-height/2 : anchor.maxY+12+height/2,height/2+LingoLayout.safeEdge),size.height-height/2-LingoLayout.safeEdge)
@@ -190,14 +210,82 @@ private struct PopoverDismissObserver: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView {
         let view=NSView()
-        context.coordinator.monitor=NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.keyDown]) { [weak view] event in
+        context.coordinator.monitor=NSEvent.addLocalMonitorForEvents(matching:[.leftMouseUp,.rightMouseUp,.keyDown]) { [weak view] event in
             guard let view,event.window === view.window else { return event }
             if event.type == .keyDown { if event.keyCode == 53 { close();return nil } }
-            else if !view.bounds.contains(view.convert(event.locationInWindow,from:nil)) { close() }
+            else if !view.bounds.contains(view.convert(event.locationInWindow,from:nil)) {
+                // Let the clicked control commit navigation/manual playback first.
+                DispatchQueue.main.async { close() }
+            }
             return event
         };return view
     }
     func updateNSView(_ nsView: NSView,context: Context) {}
     static func dismantleNSView(_ nsView: NSView,coordinator: Coordinator) { if let monitor=coordinator.monitor { NSEvent.removeMonitor(monitor) } }
     final class Coordinator { var monitor: Any? }
+}
+
+private struct HoverDictionaryCard: View {
+    @ObservedObject var lookup: WordLookupModel
+    let preview: WordLookupModel.HoverPreview
+    var body: some View {
+        VStack(alignment:.leading,spacing:LingoSpacing.s2) {
+            HStack {
+                Text(preview.word).font(LingoTypography.sectionTitle).lineLimit(2)
+                Spacer(minLength:0)
+                Button { lookup.speak(text:preview.word) } label: {
+                    Image(systemName:"speaker.wave.2").frame(width:26,height:26).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("美式发音")
+            }
+            if let definition=preview.definition {
+                Text(definition.phonetic.isEmpty ? "音标未提供" : definition.phonetic).font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
+                Text(definition.chinese.isEmpty ? definition.english : definition.chinese).font(LingoTypography.body).lineLimit(4)
+            } else { Text("词典未收录").font(LingoTypography.body) }
+            Spacer(minLength:0)
+        }.padding(LingoLayout.popoverPadding)
+    }
+}
+private struct HoverBoundaryObserver: NSViewRepresentable {
+    let anchor: CGRect
+    let card: CGRect
+    let hide: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> HoverRegionView {
+        let view=HoverRegionView();view.anchor=anchor;view.card=card;view.hide=hide
+        context.coordinator.monitor=NSEvent.addLocalMonitorForEvents(matching:[.scrollWheel,.leftMouseDown,.rightMouseDown]) { [weak view] event in
+            guard let view,event.window === view.window else { return event }
+            if event.type == .scrollWheel { hide() }
+            else if !view.containsPointer(view.convert(event.locationInWindow,from:nil)) { hide() }
+            return event
+        }
+        context.coordinator.resign=NotificationCenter.default.addObserver(forName:NSWindow.didResignKeyNotification,object:nil,queue:.main) { [weak view] note in
+            if let view,let window=note.object as? NSWindow,window === view.window { hide() }
+        }
+        return view
+    }
+    func updateNSView(_ view: HoverRegionView,context: Context) { view.anchor=anchor;view.card=card;view.hide=hide }
+    static func dismantleNSView(_ view: HoverRegionView,coordinator: Coordinator) {
+        if let monitor=coordinator.monitor { NSEvent.removeMonitor(monitor) }
+        if let resign=coordinator.resign { NotificationCenter.default.removeObserver(resign) }
+    }
+    final class Coordinator { var monitor: Any?;var resign: NSObjectProtocol? }
+}
+private final class HoverRegionView: NSView {
+    var anchor=CGRect.zero,card=CGRect.zero
+    var hide: () -> Void = {}
+    private var tracking: NSTrackingArea?
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area=NSTrackingArea(rect:.zero,options:[.mouseMoved,.mouseEnteredAndExited,.activeInKeyWindow,.inVisibleRect],owner:self,userInfo:nil)
+        addTrackingArea(area);tracking=area
+    }
+    func containsPointer(_ point: CGPoint) -> Bool {
+        let gap=CGRect(x:anchor.minX-2,y:min(anchor.maxY,card.maxY),width:anchor.width+4,height:12)
+        return anchor.insetBy(dx:-2,dy:-2).contains(point) || card.contains(point) || gap.contains(point)
+    }
+    override func mouseExited(with event: NSEvent) { hide() }
+    override func mouseMoved(with event: NSEvent) { if !containsPointer(convert(event.locationInWindow,from:nil)) { hide() } }
 }

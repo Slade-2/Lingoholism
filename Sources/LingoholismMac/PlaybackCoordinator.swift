@@ -11,6 +11,7 @@ import LingoCore
 @MainActor final class PlaybackCoordinator: ObservableObject {
     let player=AVPlayer()
     let clock=PlaybackClock()
+    private(set) var manualPlaybackRevision=0
     @Published var item: ContentItem?
     @Published var cues: [BilingualCue]=[]
     @Published var chineseCues: [BilingualCue]=[]
@@ -46,6 +47,7 @@ import LingoCore
     func load(_ item: ContentItem,model: AppModel,force: Bool=false) async {
         guard force || self.item?.id != item.id else { return }
         let resumePosition=self.item?.id == item.id ? clock.position : Double(item.positionMs)/1000
+        model.lookup.close(allowResume:false);model.lookup.hideHover()
         pause();flush();generation=UUID();let request=generation
         for url in scopes { url.stopAccessingSecurityScopedResource() };scopes=[]
         self.model=model;self.item=item;loading=true;error=nil;cues=[];chineseCues=[];notes=[];hasPlayed=false;refreshed=false
@@ -109,7 +111,7 @@ import LingoCore
     }
     func play() { guard player.currentItem != nil,error == nil else { return };hasPlayed=true;player.playImmediately(atRate:rate);clock.playing=true;lastTick=ProcessInfo.processInfo.systemUptime;lastPosition=clock.position }
     func pause() { tick(player.currentTime().seconds);player.pause();clock.playing=false;flush() }
-    func toggle() { clock.playing ? pause() : play() }
+    func toggle() { manualPlaybackRevision+=1;clock.playing ? pause() : play() }
     func seek(_ seconds: Double) {
         let request=generation
         seeking=true;lastTick=ProcessInfo.processInfo.systemUptime
@@ -133,6 +135,12 @@ import LingoCore
         clock.cueIndex=SubtitleTimeline.activeIndex(at:Int(clock.position*1000),in:cues)
         if now-lastSave>=5 { flush() }
     }
+    #if LINGO_VISUAL_QA
+    func freezeClockForPreview() {
+        pause()
+        if let observer { player.removeTimeObserver(observer);self.observer=nil }
+    }
+    #endif
     func flush(completed: Bool=false) {
         guard let model,let item,hasPlayed else { return }
         do { try model.store?.savePlayback(mediaID:item.id,positionMs:Int(clock.position*1000),durationMs:Int(clock.duration*1000),completed:completed || (clock.duration>0 && clock.position>=clock.duration-0.3),seconds:pendingSeconds)

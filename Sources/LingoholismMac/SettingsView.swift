@@ -42,7 +42,7 @@ struct SettingsView: View {
                         fieldRow("默认播放速度",detail:"播放接入后采用此偏好，不改变音调") {
                             Picker("默认播放速度",selection:$model.speed) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag($0) } }.labelsHidden().frame(width:110).onChange(of:model.speed) { _,v in model.savePreference("playback.speed",String(v)) }
                         }
-                        toggleRow("查词时暂停",detail:"默认关闭，保留观看节奏；播放里程碑接入",value:$model.pauseLookup,key:"lookup.pause")
+                        toggleRow("查词时暂停",detail:"默认开启，关闭词卡后恢复打开前状态；手动操作优先",value:$model.pauseLookup,key:"lookup.pause")
                         toggleRow("字幕列表自动跟随",detail:"播放器接入后跟随当前字幕句",value:$model.autoFollow,key:"transcript.follow")
                     }
                     group("学习与发音") {

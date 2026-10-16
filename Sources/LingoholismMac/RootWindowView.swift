@@ -22,6 +22,7 @@ struct RootWindowView: View {
         }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
             .ignoresSafeArea(.container,edges:.top)
             .task { await model.startContent() }
+            .onChange(of:model.route) { _,_ in model.lookup.close(allowResume:false);model.lookup.hideHover() }
             .onChange(of:model.speed) { _,value in model.playback.rate=Float(value) }
             .preferredColorScheme(.light)
             .background(FocusInputObserver(keyboardFocusVisible:$keyboardFocusVisible))

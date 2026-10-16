@@ -24,6 +24,18 @@ private actor DictionaryWorker {
     @Published var saved=false
     @Published var saveError: String?
     @Published var showDetails=false
+    struct HoverPreview {
+        let anchor: String
+        let cueID: String
+        let definition: WordDefinition?
+        let word: String
+        let range: NSRange
+    }
+    @Published var hoverPreview: HoverPreview?
+    private var hoverTask: Task<Void,Never>?
+    private var pendingHover: String?
+    private var playbackSession=LookupPlaybackSession()
+    private weak var playbackModel: AppModel?
     private let worker=DictionaryWorker()
     private let loadSecrets: () async throws -> ServiceSecrets
     private let requestExplanation: (String,String,String) async throws -> String
@@ -34,15 +46,43 @@ private actor DictionaryWorker {
     private var lookupTask: Task<Void,Never>?
     private var aiTask: Task<Void,Never>?
     private var generation=UUID()
+    var requestIdentity: UUID { generation }
     var lemma: String { definition?.word ?? DictionaryService.normalize(displayForm) }
     var explanation: String? { if case .ready(let text,_) = ai { return text };return nil }
-    func close() { anchor=nil }
+    func close(allowResume: Bool=true) {
+        anchor=nil
+        guard let model=playbackModel else { return }
+        let within=allowResume && [.video,.audio,.word].contains(model.route) && model.playback.item?.id == mediaID && model.selectedMedia?.id == mediaID
+        if playbackSession.end(mediaID:model.selectedMedia?.id,manualRevision:model.playback.manualPlaybackRevision,withinPlayer:within) { model.playback.play() }
+    }
+    func hideHover() { hoverTask?.cancel();hoverTask=nil;pendingHover=nil;hoverPreview=nil }
+    func leaveHoverWord(_ identity: String) {
+        // Once visible, the word, connecting gap and card form one pointer region.
+        if pendingHover == identity && hoverPreview == nil { hideHover() }
+    }
+    func hover(anchor: String,cue: BilingualCue,offset: Int,model: AppModel) {
+        guard self.anchor == nil else { return }
+        if pendingHover == anchor { return }
+        if let preview=hoverPreview,preview.cueID == cue.id,NSLocationInRange(offset,preview.range),
+           preview.anchor.split(separator:":").dropLast() == anchor.split(separator:":").dropLast() { return }
+        hideHover();pendingHover=anchor
+        hoverTask=Task {
+            do {
+                try await Task.sleep(for:.milliseconds(400))
+                let match=try await worker.match(url:model.lookupDictionaryURL,sentence:cue.english,offset:offset)
+                guard !Task.isCancelled,pendingHover == anchor,self.anchor == nil else { return }
+                let word=match.definition?.word ?? SubtitleTokenizer.tokens(cue.english).first(where:{$0.id == offset})?.text ?? ""
+                hoverPreview=HoverPreview(anchor:anchor,cueID:cue.id,definition:match.definition,word:word,range:match.range)
+            } catch { if !Task.isCancelled,pendingHover == anchor { hideHover() } }
+        }
+    }
     func select(anchor: String,cue: BilingualCue,offset: Int,model: AppModel) {
+        hideHover();playbackModel=model
+        if playbackSession.begin(enabled:model.pauseLookup,mediaID:model.selectedMedia?.id,playing:model.playback.clock.playing,manualRevision:model.playback.manualPlaybackRevision) { model.playback.pause() }
         lookupTask?.cancel();aiTask?.cancel();generation=UUID();let request=generation
         self.anchor=anchor;self.cue=cue;mediaID=model.selectedMedia?.id;range=NSRange(location:offset,length:0)
         displayForm=SubtitleTokenizer.tokens(cue.english).first(where:{$0.id == offset})?.text ?? ""
         loading=true;definition=nil;dictionaryError=nil;ai = .idle;saved=false;saveError=nil
-        if model.pauseLookup { model.playback.pause() }
         lookupTask=Task {
             do {
                 let match=try await worker.match(url:model.lookupDictionaryURL,sentence:cue.english,offset:offset)
@@ -90,8 +130,8 @@ private actor DictionaryWorker {
             saved=true;saveError=nil;let counts=try store.counts();model.words=counts.words;model.due=counts.due
         } catch { saveError="未能保存生词，请检查磁盘空间后重试。" }
     }
-    func speak() {
+    func speak(text: String? = nil) {
         speech.stopSpeaking(at:.immediate)
-        let utterance=AVSpeechUtterance(string:lemma);utterance.voice=AVSpeechSynthesisVoice(language:"en-US");speech.speak(utterance)
+        let utterance=AVSpeechUtterance(string:text ?? lemma);utterance.voice=AVSpeechSynthesisVoice(language:"en-US");speech.speak(utterance)
     }
 }

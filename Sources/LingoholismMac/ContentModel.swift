@@ -149,6 +149,7 @@ import LingoCore
         }
     }
     func openContent(_ item: ContentItem) {
+        lookup.close(allowResume:false);lookup.hideHover()
         selectedMedia=item;route=item.kind == .audio ? .audio : .video
     }
 }
