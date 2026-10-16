@@ -13,8 +13,8 @@ python3 Tools/build_dictionary.py
 python3 Tools/generate_tokens.py
 python3 Tools/generate_project.py
 swift test
-xcodebuild -project Lingoholism.xcodeproj -scheme LingoholismMac -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData CODE_SIGN_IDENTITY=- build
-open build/DerivedData/Build/Products/Debug/Lingoholism.app
+Tools/build_app.sh Debug
+open build/Lingoholism.app
 ```
 
 也可打开 `Lingoholism.xcodeproj`，选择 `LingoholismMac`。词典构建是首次构建前置步骤，数据库约 80 MB，包含 770,611 条词条；不进 Git。App 内置该只读库，运行时不下载词典，不依赖旧数据库。下载源固定 commit 和 SHA-256 见 `Resources/dictionary-manifest.json`；版权声明随 App 分发。
@@ -53,3 +53,10 @@ M2 增加 R2 索引/封面/字幕缓存与回退、真实媒体仓储、本地�
 视频/音频共用单一AVPlayer、字幕时间轴、控制条和进度；切页暂停保存，返回或重启从记录位置恢复。支持独立双字幕开关、手动滚动后回到当前句、时间码笔记。实际学习时间按播放墙钟累计，不计seek/暂停/缓冲。
 
 [交付及实测记录](Docs/M3-Delivery.md)。真实素材截图仍只在本机被忽略目录。QA 默认隔离且不联网；显式 `--source-dir` / `--app-cache` 可读用户授权素材与本App缓存；`--refresh-r2` / `--player-check` 会读取本App Keychain并连接用户配置的R2，只用于获授权的真实验收；`--endurance` 显式启用10分钟真实播放。
+
+
+## 固定代码签名
+
+交付只能运行 `Tools/build_app.sh Debug`（或 `Release`）；在Xcode构建阶段使用现有 `R2-Tools Dev` 固定证书签名，随后校验签名及证书指纹，整体替换 `build/Lingoholism.app`。运行中的固定App需先退出。禁止ad-hoc交付，不允许身份缺失时回退；证书详细信息写入被忽略的 `build/signing-info.txt`。
+
+新固定身份第一次访问旧Keychain条目时，用户仍需在系统提示中“始终允许”。此流程不修改访问控制、不迁移密钥、不关闭系统校验。[签名交付记录](Docs/Stable-Signing.md)

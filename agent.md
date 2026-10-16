@@ -82,3 +82,20 @@
 - 错误/处理：系统Menu吞掉label尺寸样式导致字幕入口偏小，改Button弹出层并实际点选验证。全屏最后走查CUA报noWindowsAvailable，记录未验证而不冒充通过。
 - Debug/Release编译、原18测试零失败；两尺寸两页面四态16张+4控制特写本机截图。正式GUI共用音频控制上一/下一句、±15、播放暂停、倍速/音量通过，主按钮内边缘坐标命中。字幕四态、Popover、E/C、设置回读通过，测试前双off偏好已恢复。视频所有鼠标点/全屏完整操作未验收，详见Docs/M3-UI-Fix.md。
 - 固定入口整体替换后签名校验，只留build/Lingoholism.app；无里程碑副本，不改功能代码以外的现有模块、不合并main、不建PR、不进M4。
+
+
+## 固定签名永久规范
+
+交付build/Lingoholism.app必须由Tools/build_app.sh（Debug或Release）使用R2-Tools Dev固定身份构建阶段签名；证书SHA-1为0EEE41C8B2328176C2A3AE2A1E805F97BD274857。禁止ad-hoc交付，身份缺失/过期/指纹校验失败时停止，不自动回退或生成新身份。项目生成器同时固定macOS两配置的Manual身份，verify.sh调用同一交付脚本。
+
+只允许稳定签名身份与用户首次“始终允许”解决Keychain弹窗；禁止any-app ACL、密钥出Keychain、关闭沙盒/Hardened Runtime/系统校验。用户确认首次允许后再重建验证。App运行时必须先正常退出才整体替换。
+
+## 2026-10-16 · 固定签名身份
+
+- security find-identity确认现有R2-Tools Dev可用，证书到2027-10-15 02:37:11 UTC（2027-10-14 22:37:11 EDT）；security verify-cert codeSign成功。未新建/导出私钥、未改证书信任、密钥条目ACL或功能代码。
+- 新增Tools/build_app.sh：固定指纹、Xcode clean build时签名、strict/deep校验并提取公钥证书核对指纹、整体替换固定入口、记录build/signing-info.txt、清理中间App；运行中拒绝替换。生成器及verify/README同步。iOS模拟器构建仍不签名，不作为交付App保留。
+- 错误：codesign可选提取前缀需--extract-certificates=路径，第一次脚本失败保留旧产物，修正后通过；Debug调试动态库布局的固定签名产物启动被系统拒绝。仅关闭自动注入get-task-allow与ENABLE_DEBUG_DYLIB，保留原sandbox权限及Hardened Runtime后可启动；并未关闭library validation或其他系统保护。
+- 用户确认第一份稳定身份App点了“始终允许”；随后第二次完整Debug clean build，启动直接显示R2两密钥与DeepSeek API Key已保存，R2测试直接成功3条，无再次授权步骤。两次DR相同绑定identifier+证书leaf，不绑定cdhash；源码相同的两次Debug CDHash也相同，因此另做Release不同产物交叉检查，结果见Docs/Stable-Signing.md。
+- 本轮只改构建配置/脚本与文档。保留唯一固定入口，不合并main、不建PR、不进入下一里程碑。
+- Release额外交叉构建成功且strict/deep通过，CDHash确实不同、DR仍相同；但启动密钥状态未恢复，R2测试后CUA超时，sample显示系统SecItemCopyMatching等待。已询问用户是否看到新授权框；本轮不能把不同代码散列的免弹窗宣称通过，不修改ACL或功能代码绕过。当前固定入口保留Release供用户复测。
+- 本轮再次swift test：18项0失败；脚本zsh -n、git diff --check通过；磁盘build仅一个正式App，R2-Tools仍零跟踪，Sources/设计包/R2-Tools无改动。详细证据与限制见Docs/Stable-Signing.md。
