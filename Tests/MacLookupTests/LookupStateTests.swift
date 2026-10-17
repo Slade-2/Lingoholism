@@ -83,7 +83,7 @@ import LingoCore
         }
         XCTAssertEqual(lookup.hoverPreview?.word,"figure out")
         XCTAssertEqual(secretReads,0);XCTAssertEqual(networkCalls,0)
-        XCTAssertTrue(model.playback.clock.playing);XCTAssertNil(lookup.anchor)
+        XCTAssertFalse(model.playback.clock.playing);XCTAssertNil(lookup.anchor)
         lookup.select(anchor:"click",cue:cue,offset:10,model:model)
         XCTAssertNil(lookup.hoverPreview);XCTAssertFalse(model.playback.clock.playing)
         try await finish(lookup)
@@ -116,6 +116,31 @@ import LingoCore
             XCTAssertGreaterThan(heights[0],200)
             for height in heights { XCTAssertEqual(height,heights[0],accuracy:0.5) }
         }
+    }
+
+    func testHoverDelayContinuityUpgradeAndDisabledPreference() async throws {
+        let lookup=WordLookupModel(loadSecrets:{ ServiceSecrets() })
+        let model=model(lookup),cue=cue("It's chaotic.")
+        model.playback.clock.playing=true
+        lookup.hover(anchor:"region:0",cue:cue,offset:0,model:model)
+        try await Task.sleep(for:.milliseconds(100))
+        XCTAssertTrue(model.playback.clock.playing)
+        for _ in 0..<200 { if lookup.hoverPreview != nil { break };try await Task.sleep(for:.milliseconds(10)) }
+        XCTAssertFalse(model.playback.clock.playing)
+        lookup.hideHover(endSession:false)
+        lookup.hover(anchor:"region:5",cue:cue,offset:5,model:model)
+        try await Task.sleep(for:.milliseconds(100))
+        XCTAssertFalse(model.playback.clock.playing)
+        for _ in 0..<200 { if lookup.hoverPreview != nil { break };try await Task.sleep(for:.milliseconds(10)) }
+        XCTAssertEqual(lookup.hoverPreview?.word,"chaotic")
+        lookup.select(anchor:"click",cue:cue,offset:5,model:model)
+        XCTAssertNil(lookup.hoverPreview);XCTAssertFalse(model.playback.clock.playing)
+        lookup.close(allowResume:false)
+        model.pauseLookup=false;model.playback.clock.playing=true
+        lookup.hover(anchor:"region:0",cue:cue,offset:0,model:model)
+        for _ in 0..<200 { if lookup.hoverPreview != nil { break };try await Task.sleep(for:.milliseconds(10)) }
+        XCTAssertTrue(model.playback.clock.playing)
+        lookup.hideHover();XCTAssertTrue(model.playback.clock.playing)
     }
 
 }

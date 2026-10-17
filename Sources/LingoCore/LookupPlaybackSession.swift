@@ -5,9 +5,8 @@ public struct LookupPlaybackSession {
     /// Replacing a word transfers the same pause without an audible play/pause pulse.
     public mutating func begin(enabled: Bool,mediaID: String?,playing: Bool,manualRevision: Int) -> Bool {
         guard enabled else { pending=nil;return false }
-        if pending?.mediaID != mediaID || pending?.revision != manualRevision {
-            pending=(mediaID,playing,manualRevision)
-        }
+        if let pending,pending.mediaID == mediaID { return false }
+        pending=(mediaID,playing,manualRevision)
         return playing
     }
     public mutating func end(mediaID: String?,manualRevision: Int,withinPlayer: Bool) -> Bool {

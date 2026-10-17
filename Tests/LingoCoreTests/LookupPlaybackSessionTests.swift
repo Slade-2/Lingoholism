@@ -45,4 +45,25 @@ final class LookupPlaybackSessionTests: XCTestCase {
         XCTAssertFalse(session.begin(enabled:false,mediaID:"a",playing:true,manualRevision:0))
         XCTAssertFalse(session.end(mediaID:"a",manualRevision:0,withinPlayer:true))
     }
+    func testHoverEntryAndExitPreserveBothInitialStates() {
+        for playing in [true,false] {
+            var session=LookupPlaybackSession()
+            XCTAssertEqual(session.begin(enabled:true,mediaID:"video",playing:playing,manualRevision:0),playing)
+            XCTAssertEqual(session.end(mediaID:"video",manualRevision:0,withinPlayer:true),playing)
+        }
+    }
+    func testHoverWordContinuityAndClickUpgradeKeepOriginalIntent() {
+        var session=LookupPlaybackSession()
+        XCTAssertTrue(session.begin(enabled:true,mediaID:"audio",playing:true,manualRevision:0))
+        for _ in 0..<4 { XCTAssertFalse(session.begin(enabled:true,mediaID:"audio",playing:false,manualRevision:0)) }
+        XCTAssertTrue(session.end(mediaID:"audio",manualRevision:0,withinPlayer:true))
+        XCTAssertFalse(session.end(mediaID:"audio",manualRevision:0,withinPlayer:true))
+    }
+    func testManualPlayDuringHoverIsNotPausedAgainByUpgrade() {
+        var session=LookupPlaybackSession()
+        XCTAssertTrue(session.begin(enabled:true,mediaID:"video",playing:true,manualRevision:0))
+        XCTAssertFalse(session.begin(enabled:true,mediaID:"video",playing:true,manualRevision:1))
+        XCTAssertFalse(session.end(mediaID:"video",manualRevision:1,withinPlayer:true))
+    }
+
 }

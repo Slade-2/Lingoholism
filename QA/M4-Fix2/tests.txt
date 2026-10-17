@@ -1,0 +1,126 @@
+Building for debugging...
+[0/5] Write sources
+[1/5] Write swift-version--58304C5D6DBC2206.txt
+[3/8] Compiling LingoVisualQA WordPopover.swift
+[4/8] Emitting module LingoVisualQA
+[5/8] Compiling LingoVisualQA WordLookupModel.swift
+[5/10] Write Objects.LinkFileList
+[6/10] Linking LingoVisualQA
+[7/10] Applying LingoVisualQA
+[9/11] Emitting module MacLookupTests
+[9/11] Write Objects.LinkFileList
+[10/11] Linking LingoholismPackageTests
+Build complete! (2.22s)
+Test Suite 'All tests' started at 2026-10-17 01:28:56.731.
+Test Suite 'LingoholismPackageTests.xctest' started at 2026-10-17 01:28:56.732.
+Test Suite 'ContentTests' started at 2026-10-17 01:28:56.732.
+Test Case '-[LingoCoreTests.ContentTests testBookmarkPersistenceEditingAndRemovalLeavesOriginal]' started.
+Test Case '-[LingoCoreTests.ContentTests testBookmarkPersistenceEditingAndRemovalLeavesOriginal]' passed (0.018 seconds).
+Test Case '-[LingoCoreTests.ContentTests testCacheIsolationAtomicReplacementAndResourceInvalidation]' started.
+Test Case '-[LingoCoreTests.ContentTests testCacheIsolationAtomicReplacementAndResourceInvalidation]' passed (0.023 seconds).
+Test Case '-[LingoCoreTests.ContentTests testOfflineFallbackAndNoCrossSourceFallback]' started.
+Test Case '-[LingoCoreTests.ContentTests testOfflineFallbackAndNoCrossSourceFallback]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.ContentTests testProgressDecorationAndUnknownMetadataHonesty]' started.
+Test Case '-[LingoCoreTests.ContentTests testProgressDecorationAndUnknownMetadataHonesty]' passed (0.007 seconds).
+Test Suite 'ContentTests' passed at 2026-10-17 01:28:56.781.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.049 (0.049) seconds
+Test Suite 'FoundationTests' started at 2026-10-17 01:28:56.781.
+Test Case '-[LingoCoreTests.FoundationTests testDailyAggregationAndEmptyStatistics]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDailyAggregationAndEmptyStatistics]' passed (0.005 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testDeepSeekRequiresKeyWithoutNetworkAndPersonalEntitlement]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDeepSeekRequiresKeyWithoutNetworkAndPersonalEntitlement]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testDictionaryDirectInflectionsAndLongestPhrase]' started.
+Test Case '-[LingoCoreTests.FoundationTests testDictionaryDirectInflectionsAndLongestPhrase]' passed (0.085 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testKeychainRoundTripSeparateFromUserCredentials]' started.
+Test Case '-[LingoCoreTests.FoundationTests testKeychainRoundTripSeparateFromUserCredentials]' passed (0.028 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDecodeOptionalSubtitlesAndHonestMetadata]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDecodeOptionalSubtitlesAndHonestMetadata]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDuplicateIDsRejected]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryDuplicateIDsRejected]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testLibraryRejectsUnsupportedVersionAndType]' started.
+Test Case '-[LingoCoreTests.FoundationTests testLibraryRejectsUnsupportedVersionAndType]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testR2OnlyHTTPSNoEmbeddedCredentialsOrQuery]' started.
+Test Case '-[LingoCoreTests.FoundationTests testR2OnlyHTTPSNoEmbeddedCredentialsOrQuery]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testR2SignerDeterministicEncodingAndExpiry]' started.
+Test Case '-[LingoCoreTests.FoundationTests testR2SignerDeterministicEncodingAndExpiry]' passed (0.001 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testSQLiteBoundValuesAndRollback]' started.
+Test Case '-[LingoCoreTests.FoundationTests testSQLiteBoundValuesAndRollback]' passed (0.004 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testSRTBOMMultilineVariantsAndMissingChinese]' started.
+Test Case '-[LingoCoreTests.FoundationTests testSRTBOMMultilineVariantsAndMissingChinese]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.FoundationTests testUserDatabaseSchemaPersistenceAndNoSecrets]' started.
+Test Case '-[LingoCoreTests.FoundationTests testUserDatabaseSchemaPersistenceAndNoSecrets]' passed (0.006 seconds).
+Test Suite 'FoundationTests' passed at 2026-10-17 01:28:56.911.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.130 (0.130) seconds
+Test Suite 'LookupPlaybackSessionTests' started at 2026-10-17 01:28:56.911.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testDisabledPreferenceDoesNotInterfere]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testDisabledPreferenceDoesNotInterfere]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testHoverEntryAndExitPreserveBothInitialStates]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testHoverEntryAndExitPreserveBothInitialStates]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testHoverWordContinuityAndClickUpgradeKeepOriginalIntent]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testHoverWordContinuityAndClickUpgradeKeepOriginalIntent]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testManualPlayAndPauseWinEvenIfStateReturnsToOriginalValue]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testManualPlayAndPauseWinEvenIfStateReturnsToOriginalValue]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testManualPlayDuringHoverIsNotPausedAgainByUpgrade]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testManualPlayDuringHoverIsNotPausedAgainByUpgrade]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testPageExitOrMediaChangeDiscardsResume]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testPageExitOrMediaChangeDiscardsResume]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testPausedOpenAndCloseNeverResumes]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testPausedOpenAndCloseNeverResumes]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testPlayingOpenPausesCloseResumesOnlyOnce]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testPlayingOpenPausesCloseResumesOnlyOnce]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testReplacingWordTransfersPauseAndManualChoice]' started.
+Test Case '-[LingoCoreTests.LookupPlaybackSessionTests testReplacingWordTransfersPauseAndManualChoice]' passed (0.000 seconds).
+Test Suite 'LookupPlaybackSessionTests' passed at 2026-10-17 01:28:56.912.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'LookupStateTests' started at 2026-10-17 01:28:56.912.
+Test Case '-[MacLookupTests.LookupStateTests testCacheHitDoesNotReadKeychainAndNewSentenceMisses]' started.
+Test Case '-[MacLookupTests.LookupStateTests testCacheHitDoesNotReadKeychainAndNewSentenceMisses]' passed (0.210 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testCompletedContextHitsCacheWithoutSecondNetworkRequest]' started.
+Test Case '-[MacLookupTests.LookupStateTests testCompletedContextHitsCacheWithoutSecondNetworkRequest]' passed (0.190 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testHoverDelayContinuityUpgradeAndDisabledPreference]' started.
+Test Case '-[MacLookupTests.LookupStateTests testHoverDelayContinuityUpgradeAndDisabledPreference]' passed (1.459 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testHoverIsDelayedPureLocalAndUpgradeUsesFullLookup]' started.
+CoreData: error: Unable to create token NSXPCConnection.  NSXPCStoreServerEndpointFactory 0x7a5a88cb60 -newEndpointWithError returned error Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.contactsd.persistence" UserInfo={NSDebugDescription=connection to service named com.apple.contactsd.persistence}
+CoreData: error: NSXPCStoreConnectionManager failed to initialize any connections for store at file:///Users/yuming/Library/Application%20Support/AddressBook/AddressBook-v22.abcddb with error = Error Domain=NSCocoaErrorDomain Code=4097 "无法与帮助程序通信。" UserInfo={NSUnderlyingError=0x7a5b934690 {Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.contactsd.persistence" UserInfo={NSDebugDescription=connection to service named com.apple.contactsd.persistence}}}
+Test Case '-[MacLookupTests.LookupStateTests testHoverIsDelayedPureLocalAndUpgradeUsesFullLookup]' passed (1.193 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testMediaCardsHaveEqualHeightForEverySourceAndState]' started.
+Test Case '-[MacLookupTests.LookupStateTests testMediaCardsHaveEqualHeightForEverySourceAndState]' passed (0.184 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testNoKeyDoesNotHideDictionaryOrRebuildPlayerAndSaveIsIdempotent]' started.
+Test Case '-[MacLookupTests.LookupStateTests testNoKeyDoesNotHideDictionaryOrRebuildPlayerAndSaveIsIdempotent]' passed (0.177 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testOfflinePreservesDictionary]' started.
+Test Case '-[MacLookupTests.LookupStateTests testOfflinePreservesDictionary]' passed (0.185 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testPopoverClampsAtAllEdgesAndFlipsWithinWindow]' started.
+Test Case '-[MacLookupTests.LookupStateTests testPopoverClampsAtAllEdgesAndFlipsWithinWindow]' passed (0.000 seconds).
+Test Case '-[MacLookupTests.LookupStateTests testStaleAIResultCannotReplaceLatestWord]' started.
+Test Case '-[MacLookupTests.LookupStateTests testStaleAIResultCannotReplaceLatestWord]' passed (0.235 seconds).
+Test Suite 'LookupStateTests' passed at 2026-10-17 01:29:00.747.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.834 (3.834) seconds
+Test Suite 'PlaybackTests' started at 2026-10-17 01:29:00.747.
+Test Case '-[LingoCoreTests.PlaybackTests testPlaybackAndNotesSurviveReopening]' started.
+Test Case '-[LingoCoreTests.PlaybackTests testPlaybackAndNotesSurviveReopening]' passed (0.014 seconds).
+Test Case '-[LingoCoreTests.PlaybackTests testTimelineMissingLanguageAndBoundary]' started.
+Test Case '-[LingoCoreTests.PlaybackTests testTimelineMissingLanguageAndBoundary]' passed (0.000 seconds).
+Test Suite 'PlaybackTests' passed at 2026-10-17 01:29:00.761.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.014 (0.014) seconds
+Test Suite 'WordLookupTests' started at 2026-10-17 01:29:00.761.
+Test Case '-[LingoCoreTests.WordLookupTests testCacheSeparatesContextAndNormalizesLemma]' started.
+Test Case '-[LingoCoreTests.WordLookupTests testCacheSeparatesContextAndNormalizesLemma]' passed (0.004 seconds).
+Test Case '-[LingoCoreTests.WordLookupTests testDeepSeekChatProtocolAndContextBinding]' started.
+Test Case '-[LingoCoreTests.WordLookupTests testDeepSeekChatProtocolAndContextBinding]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.WordLookupTests testRealDictionaryTargetsAndPhraseFromEitherWord]' started.
+Test Case '-[LingoCoreTests.WordLookupTests testRealDictionaryTargetsAndPhraseFromEitherWord]' passed (0.084 seconds).
+Test Case '-[LingoCoreTests.WordLookupTests testTokenizerPreservesContractionsHyphensAndUTF16Offsets]' started.
+Test Case '-[LingoCoreTests.WordLookupTests testTokenizerPreservesContractionsHyphensAndUTF16Offsets]' passed (0.000 seconds).
+Test Case '-[LingoCoreTests.WordLookupTests testVocabularyDeduplicatesAndPreservesAllSourceFields]' started.
+Test Case '-[LingoCoreTests.WordLookupTests testVocabularyDeduplicatesAndPreservesAllSourceFields]' passed (0.004 seconds).
+Test Suite 'WordLookupTests' passed at 2026-10-17 01:29:00.853.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.092 (0.092) seconds
+Test Suite 'LingoholismPackageTests.xctest' passed at 2026-10-17 01:29:00.853.
+	 Executed 41 tests, with 0 failures (0 unexpected) in 4.119 (4.122) seconds
+Test Suite 'All tests' passed at 2026-10-17 01:29:00.853.
+	 Executed 41 tests, with 0 failures (0 unexpected) in 4.119 (4.123) seconds
+ECDICT proof: run -> run; ran -> run; babies -> baby; figure out -> figure out; read-only write rejected
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

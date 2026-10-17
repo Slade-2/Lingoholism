@@ -33,6 +33,9 @@ private actor DictionaryWorker {
     }
     @Published var hoverPreview: HoverPreview?
     private var hoverTask: Task<Void,Never>?
+    private var hoverEndTask: Task<Void,Never>?
+    private var hoverRegion: String?
+    private var insideHoverRegion=false
     private var pendingHover: String?
     private var playbackSession=LookupPlaybackSession()
     private weak var playbackModel: AppModel?
@@ -51,34 +54,67 @@ private actor DictionaryWorker {
     var explanation: String? { if case .ready(let text,_) = ai { return text };return nil }
     func close(allowResume: Bool=true) {
         anchor=nil
+        hideHover(endSession:false)
+        hoverEndTask?.cancel()
+        finishPlaybackSession(allowResume:allowResume)
+    }
+    private func finishPlaybackSession(allowResume: Bool=true) {
         guard let model=playbackModel else { return }
         let within=allowResume && [.video,.audio,.word].contains(model.route) && model.playback.item?.id == mediaID && model.selectedMedia?.id == mediaID
         if playbackSession.end(mediaID:model.selectedMedia?.id,manualRevision:model.playback.manualPlaybackRevision,withinPlayer:within) { model.playback.play() }
     }
-    func hideHover() { hoverTask?.cancel();hoverTask=nil;pendingHover=nil;hoverPreview=nil }
+    private func beginPlaybackSession(model: AppModel) {
+        playbackModel=model
+        mediaID=model.selectedMedia?.id
+        if playbackSession.begin(enabled:model.pauseLookup,mediaID:mediaID,playing:model.playback.clock.playing,manualRevision:model.playback.manualPlaybackRevision) { model.playback.pause() }
+    }
+    func hideHover(endSession: Bool=true) {
+        hoverTask?.cancel();hoverTask=nil;pendingHover=nil;hoverPreview=nil
+        if endSession {
+            hoverEndTask?.cancel();insideHoverRegion=false
+            if anchor == nil { finishPlaybackSession() }
+        } else if !insideHoverRegion { scheduleHoverEnd() }
+    }
+    func hoverRegionChanged(_ region: String,inside: Bool) {
+        guard region == hoverRegion else { return }
+        insideHoverRegion=inside
+        if inside { hoverEndTask?.cancel() }
+        else if hoverPreview == nil { hideHover(endSession:false) }
+    }
+    private func scheduleHoverEnd() {
+        hoverEndTask?.cancel()
+        hoverEndTask=Task {
+            do { try await Task.sleep(for:.milliseconds(450)) } catch { return }
+            guard !insideHoverRegion,pendingHover == nil,hoverPreview == nil,anchor == nil else { return }
+            finishPlaybackSession()
+        }
+    }
     func leaveHoverWord(_ identity: String) {
         // Once visible, the word, connecting gap and card form one pointer region.
-        if pendingHover == identity && hoverPreview == nil { hideHover() }
+        if pendingHover == identity && hoverPreview == nil { hideHover(endSession:false) }
     }
     func hover(anchor: String,cue: BilingualCue,offset: Int,model: AppModel) {
         guard self.anchor == nil else { return }
         if pendingHover == anchor { return }
         if let preview=hoverPreview,preview.cueID == cue.id,NSLocationInRange(offset,preview.range),
            preview.anchor.split(separator:":").dropLast() == anchor.split(separator:":").dropLast() { return }
-        hideHover();pendingHover=anchor
+        hoverEndTask?.cancel()
+        hoverRegion=anchor.split(separator:":").dropLast().joined(separator:":");insideHoverRegion=true
+        hideHover(endSession:false);pendingHover=anchor
         hoverTask=Task {
             do {
                 try await Task.sleep(for:.milliseconds(400))
                 let match=try await worker.match(url:model.lookupDictionaryURL,sentence:cue.english,offset:offset)
                 guard !Task.isCancelled,pendingHover == anchor,self.anchor == nil else { return }
                 let word=match.definition?.word ?? SubtitleTokenizer.tokens(cue.english).first(where:{$0.id == offset})?.text ?? ""
+                beginPlaybackSession(model:model)
                 hoverPreview=HoverPreview(anchor:anchor,cueID:cue.id,definition:match.definition,word:word,range:match.range)
             } catch { if !Task.isCancelled,pendingHover == anchor { hideHover() } }
         }
     }
     func select(anchor: String,cue: BilingualCue,offset: Int,model: AppModel) {
-        hideHover();playbackModel=model
-        if playbackSession.begin(enabled:model.pauseLookup,mediaID:model.selectedMedia?.id,playing:model.playback.clock.playing,manualRevision:model.playback.manualPlaybackRevision) { model.playback.pause() }
+        hoverEndTask?.cancel();hideHover(endSession:false);hoverEndTask?.cancel()
+        beginPlaybackSession(model:model)
         lookupTask?.cancel();aiTask?.cancel();generation=UUID();let request=generation
         self.anchor=anchor;self.cue=cue;mediaID=model.selectedMedia?.id;range=NSRange(location:offset,length:0)
         displayForm=SubtitleTokenizer.tokens(cue.english).first(where:{$0.id == offset})?.text ?? ""

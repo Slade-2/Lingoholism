@@ -46,7 +46,8 @@ private struct SubtitleWordContent: View {
                     SubtitleWord(lookup:lookup,cue:cue,token:token,location:location,overlay:overlay)
                 } else { Text(token.text).font(overlay ? LingoTypography.subtitleEn : LingoTypography.body).allowsHitTesting(false).layoutValue(key:SubtitleLineBreak.self,value:token.text.contains("\n")) }
             }
-        }.onDisappear {
+        }.background(SubtitleRegionObserver { inside in lookup.hoverRegionChanged(location+":"+cue.id,inside:inside) })
+        .onDisappear {
             if lookup.anchor?.hasPrefix(location+":"+cue.id+":") == true { lookup.close() }
             if lookup.hoverPreview?.anchor.hasPrefix(location+":"+cue.id+":") == true { lookup.hideHover() }
         }
@@ -184,7 +185,7 @@ struct WordPopoverLayer: View {
                     .overlay(RoundedRectangle(cornerRadius:LingoRadius.card).stroke(LingoColors.border,lineWidth:1))
                     .shadow(color:LingoColors.textPrimary.opacity(0.08),radius:12,x:0,y:8)
                     .position(x:placement.frame.midX,y:placement.frame.midY)
-                    .background(HoverBoundaryObserver(anchor:anchor,card:placement.frame) { lookup.hideHover() })
+                    .background(HoverBoundaryObserver(anchor:anchor,card:placement.frame,scroll:{ lookup.hideHover() }) { if lookup.hoverPreview?.anchor == preview.anchor { lookup.hideHover(endSession:false) } }.id(preview.anchor))
             }
         }
     }
@@ -248,18 +249,19 @@ private struct HoverDictionaryCard: View {
 private struct HoverBoundaryObserver: NSViewRepresentable {
     let anchor: CGRect
     let card: CGRect
+    let scroll: () -> Void
     let hide: () -> Void
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> HoverRegionView {
         let view=HoverRegionView();view.anchor=anchor;view.card=card;view.hide=hide
         context.coordinator.monitor=NSEvent.addLocalMonitorForEvents(matching:[.scrollWheel,.leftMouseDown,.rightMouseDown]) { [weak view] event in
             guard let view,event.window === view.window else { return event }
-            if event.type == .scrollWheel { hide() }
+            if event.type == .scrollWheel { scroll() }
             else if !view.containsPointer(view.convert(event.locationInWindow,from:nil)) { hide() }
             return event
         }
         context.coordinator.resign=NotificationCenter.default.addObserver(forName:NSWindow.didResignKeyNotification,object:nil,queue:.main) { [weak view] note in
-            if let view,let window=note.object as? NSWindow,window === view.window { hide() }
+            if let view,let window=note.object as? NSWindow,window === view.window { scroll() }
         }
         return view
     }
@@ -288,4 +290,23 @@ private final class HoverRegionView: NSView {
     }
     override func mouseExited(with event: NSEvent) { hide() }
     override func mouseMoved(with event: NSEvent) { if !containsPointer(convert(event.locationInWindow,from:nil)) { hide() } }
+}
+
+private struct SubtitleRegionObserver: NSViewRepresentable {
+    let changed: (Bool) -> Void
+    func makeNSView(context: Context) -> RegionView { let view=RegionView();view.changed=changed;return view }
+    func updateNSView(_ view: RegionView,context: Context) { view.changed=changed }
+    final class RegionView: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        private var tracking: NSTrackingArea?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let area=NSTrackingArea(rect:.zero,options:[.mouseEnteredAndExited,.activeInKeyWindow,.inVisibleRect],owner:self,userInfo:nil)
+            addTrackingArea(area);tracking=area
+        }
+        override func mouseEntered(with event: NSEvent) { changed(true) }
+        override func mouseExited(with event: NSEvent) { changed(false) }
+    }
 }

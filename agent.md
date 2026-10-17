@@ -129,3 +129,10 @@
 - 37项测试0失败（原28+新增9）、最终Debug/Release固定证书clean build及strict/deep成功。真实音频四组合通过；切页回来108.77秒仍暂停。双尺寸首页/资料库与两个真实字幕短语悬浮截图在忽略目录，视频明确为未连接媒体的缓存预览，不能冒充视频播放验收。
 - 遇到问题：宿主直接读取App容器被macOS拒绝；改用同App身份/原sandbox的固定签名QA只读快照，数据复制到隔离QA库且不读Keychain，PNG经标准输出保存本机，不修改TCC/用户库。初次预览时钟更新清掉悬浮、跨页时长残留，修为仅QA冻结时钟并显式更新真实时长。清理QA的rm命令被自动安全检查拒绝，改FileManager.trashItem可恢复清理成功，build仅一个正式App。
 - CUA真实指针drag返回noWindowsAvailable，实际悬浮移动/发音按钮/全屏/完整VoiceOver/IME/性能与视频状态组合如实留复测。详见Docs/M4-Fix1-Delivery.md。仅当前M4分支提交推送，无main合并/PR/M5。
+
+## 2026-10-17 · M4 修复轮2（覆盖悬浮不停播规则）
+
+- 悬浮真正发布可见卡时复用现有LookupPlaybackSession与点击入口的beginPlaybackSession；活动会话不重新记状态、不重复暂停，手动播放后升级也不覆盖。悬浮/点击升级共用最初恢复意图与手动版本。
+- 词间清预览保留会话，字幕区域追踪进入/离开；离开且无待接续卡/大弹窗后450ms恢复一次，滚动/换句直接清理，切页/换媒体不恢复。设置关闭两入口均不干预。按锚点隔离旧卡片离开回调，纯本地/无焦点抢占保持。
+- 41测试0失败（原37+4），旧“不暂停”断言按新规更新。Debug/Release clean build与固定签名strict/deep通过；没有编译/测试错误。真实指针四组合未验收，以用户视频播放复测为准，详见Docs/M4-Fix2-Delivery.md。
+- 无关未跟踪Resources/Lingoholism.icns原样保留，不提交。仅当前M4分支，不合并main、不建PR、不进M5。
