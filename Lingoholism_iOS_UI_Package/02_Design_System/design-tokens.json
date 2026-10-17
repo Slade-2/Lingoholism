@@ -1,0 +1,113 @@
+{
+  "metadata": {
+    "project": "Lingoholism iOS",
+    "version": "1.0",
+    "status": "Design handoff; suggested implementation tokens derived from visual concepts",
+    "platform": "iOS / SwiftUI",
+    "baseUnit": "pt",
+    "pixelAccuracy": "Recommended specs, not exact Figma measurements"
+  },
+  "colors": {
+    "brandPrimary": "#1769E8",
+    "brandPressed": "#0E56C2",
+    "brandSoft": "#E8F1FF",
+    "canvas": "#F7F9FC",
+    "surface": "#FFFFFF",
+    "surfaceSecondary": "#F3F6FA",
+    "textPrimary": "#142344",
+    "textSecondary": "#73819A",
+    "textTertiary": "#A2AEC0",
+    "stroke": "#E5EBF4",
+    "progressTrack": "#DBE3EF",
+    "favorite": "#F9B225",
+    "againBackground": "#FCEAEC",
+    "againForeground": "#DC3545",
+    "hardBackground": "#FFF4E5",
+    "hardForeground": "#B86E19",
+    "goodBackground": "#E6F0FF",
+    "goodForeground": "#1565D8",
+    "easyBackground": "#E6F6EF",
+    "easyForeground": "#168653",
+    "darkMode": "NOT_YET_DEFINED"
+  },
+  "typography": {
+    "family": "SF Pro (system font) with PingFang SC fallback",
+    "largeTitle": {
+      "size": 32,
+      "weight": "bold"
+    },
+    "title": {
+      "size": 26,
+      "weight": "bold"
+    },
+    "section": {
+      "size": 20,
+      "weight": "semibold"
+    },
+    "body": {
+      "size": 16,
+      "weight": "regular"
+    },
+    "bodyEmphasis": {
+      "size": 16,
+      "weight": "semibold"
+    },
+    "secondary": {
+      "size": 14,
+      "weight": "regular"
+    },
+    "caption": {
+      "size": 12,
+      "weight": "regular"
+    },
+    "wordTitle": {
+      "size": 30,
+      "weight": "bold"
+    },
+    "minimumDynamicType": "Support iOS Dynamic Type"
+  },
+  "spacing": {
+    "grid": 4,
+    "pageHorizontal": 20,
+    "sectionVertical": 24,
+    "cardPadding": 16,
+    "cardGap": 12,
+    "elementGap": 8,
+    "tabItemMinimumHeight": 44
+  },
+  "radii": {
+    "chip": 16,
+    "field": 14,
+    "card": 18,
+    "sheet": 26,
+    "primaryButton": 14,
+    "thumbnail": 14
+  },
+  "controls": {
+    "minimumHitArea": 44,
+    "buttonHeight": 48,
+    "searchFieldHeight": 48,
+    "filterHeight": 36,
+    "rowMinHeight": 64,
+    "progressBarHeight": 4,
+    "iconRegular": 20,
+    "bottomTab": "system TabView; respect safe area"
+  },
+  "motion": {
+    "tapFeedbackMs": 120,
+    "sheetPresentationMs": 300,
+    "navigationTransitionMs": 250,
+    "reduceMotion": "Provide no-animation equivalent"
+  },
+  "layout": {
+    "primaryReference": "iPhone portrait on generated artwork, actual UI must respond to device size",
+    "safeAreas": "Use GeometryReader / safeAreaInset where required; never hardcode Dynamic Island heights",
+    "landscape": "Video full screen supported; main browse pages adapt to width",
+    "rtl": "No dedicated RTL design"
+  },
+  "assets": {
+    "artwork": "Concept-only examples; replace with licensed media artwork",
+    "logo": "Placeholder from existing concept; original vector unavailable",
+    "icons": "SF Symbols recommended; check iOS supported symbols"
+  }
+}

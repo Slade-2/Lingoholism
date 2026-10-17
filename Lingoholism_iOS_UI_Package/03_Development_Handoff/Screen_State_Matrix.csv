@@ -1,0 +1,25 @@
+﻿Area,State,DesignStatus,RenderedFile,ImplementationNotes
+Home,Default,Rendered,01_Home.png,带推荐与学习进度
+Home,Filter selected,Spec-only,—,类别和等级筛选
+Home,Search results,Needs visual,—,搜索为空或结果
+Home,No history,Needs visual,—,继续学习为空
+Library,Default,Rendered,02_Library.png,列表和卡片
+Library,Downloaded/Favorites,Spec-only,—,筛选行为
+Library,Empty / Network error,Needs visual,—,无数据/出错
+Video,Word sheet open,Rendered,03_Video_Word_Sheet.png,当前交互重点
+Video,Default / Playing,Needs visual,—,播放器无弹层
+Video,CC/Speed/Fullscreen,Spec-only,—,切换字幕/速度/全屏
+Video,No subtitles,Needs visual,—,字幕缺失
+Podcast,Transcript active,Rendered,04_Podcast_Transcript.png,播客播放和字幕
+Podcast,Notes / About,Spec-only,—,分段内容
+Podcast,No transcript / Offline,Needs visual,—,空态
+Vocabulary,List,Rendered,05_Vocabulary.png,词汇列表
+Vocabulary,Word detail,Needs visual,—,独立详情页
+Vocabulary,Starred / To Review,Spec-only,—,筛选
+Review,Answer visible,Rendered,06_Review.png,三档图稿，待与桌面四档统一
+Review,Card front,Needs visual,—,未揭晓
+Review,4-grade buttons,Needs visual,—,保留 Hard
+Review,Completed,Needs visual,—,完成页
+Podcasts,Browse episodes,Needs visual,—,Mac 独立页面映射到 iOS
+Settings,Preferences,Needs visual,—,保留 macOS 双语/速度/提醒设置
+Notes,Edit/history,Needs visual,—,播放器笔记模块
