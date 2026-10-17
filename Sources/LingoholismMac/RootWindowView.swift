@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import LingoCore
 
 struct RootWindowView: View {
     @EnvironmentObject var model: AppModel
@@ -22,8 +23,9 @@ struct RootWindowView: View {
         }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
             .ignoresSafeArea(.container,edges:.top)
             .task { await model.startContent() }
-            .onChange(of:model.route) { _,_ in model.lookup.close(allowResume:false);model.lookup.hideHover() }
+            .onChange(of:model.route) { _,_ in model.lookup.close(allowResume:false);model.lookup.hideHover();model.refreshVocabulary() }
             .onChange(of:model.speed) { _,value in model.playback.rate=Float(value) }
+            .alert("无法播放原句",isPresented:Binding(get:{model.replayError != nil},set:{if !$0 { model.replayError=nil }})) { Button("好") { model.replayError=nil } } message: { Text(model.replayError ?? "") }
             .preferredColorScheme(.light)
             .background(FocusInputObserver(keyboardFocusVisible:$keyboardFocusVisible))
             .sheet(isPresented:$search) { GlobalSearchView().environmentObject(model) }
@@ -87,8 +89,8 @@ struct RootWindowView: View {
         case .podcasts: PodcastsView()
         case .video,.word: PlayerPage(audio:false)
         case .audio: PlayerPage(audio:true)
-        case .vocabulary: VocabularySkeletonView()
-        case .review: ReviewSkeletonView()
+        case .vocabulary: VocabularyView()
+        case .review: ReviewView(session:model.review)
         case .settings: SettingsView()
         }
     }
@@ -102,17 +104,23 @@ struct GlobalSearchView: View {
         VStack(alignment:.leading,spacing:LingoSpacing.s5) {
             HStack { Text("全局搜索").font(LingoTypography.sectionTitle); Spacer(); Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction) }
             LingoSearchField(prompt:"媒体标题或生词",text:$query).focused($focused)
-            if model.mediaItems.filter({ query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }).isEmpty {
-                StatePanel(title:"没有找到媒体",detail:"导入文件或刷新资料库后再搜索。")
+            if media.isEmpty && words.isEmpty {
+                StatePanel(title:"没有找到结果",detail:"试试媒体标题、词条或释义。")
             } else {
                 ScrollView { VStack(alignment:.leading,spacing:LingoSpacing.s3) {
-                    ForEach(model.mediaItems.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { item in
+                    ForEach(media) { item in
                         Button { model.openContent(item);dismiss() } label: { Label(item.title,systemImage:item.kind == .audio ? "headphones" : "play.rectangle").frame(maxWidth:.infinity,alignment:.leading) }.buttonStyle(LingoButtonStyle())
+                    }
+                    ForEach(words) { word in
+                        Button { model.selectedVocabularyID=word.id;model.route = .vocabulary;dismiss() } label: { Label("\(word.lemma) · \(word.chinese)",systemImage:"book").lineLimit(2).frame(maxWidth:.infinity,alignment:.leading) }.buttonStyle(LingoButtonStyle())
                     }
                 } }.frame(maxHeight:320)
             }
         }.padding(LingoSpacing.s6).frame(width:560).onAppear { focused=true }
     }
+    private var media: [LingoCore.ContentItem] { model.mediaItems.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) } }
+    private var words: [LingoCore.VocabularyRecord] { model.vocabulary.filter { query.isEmpty || [$0.lemma,$0.displayForm,$0.chinese,$0.english].contains(where:{$0.localizedCaseInsensitiveContains(query)}) } }
+
 }
 
 /// Window-scoped focus-visible semantics; observe input without consuming any events.

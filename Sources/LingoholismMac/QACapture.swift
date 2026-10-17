@@ -16,7 +16,7 @@ import LingoCore
     static func start() {
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let qaDirectory=URL(fileURLWithPath:NSTemporaryDirectory()).appendingPathComponent("LingoQA-\(UUID().uuidString)")
-        let model=AppModel(dataDirectory:qaDirectory,dictionaryURL:Bundle.main.url(forResource:"ecdict",withExtension:"sqlite") ?? root.appendingPathComponent("DictionaryData/ecdict.sqlite"),lookup:(ProcessInfo.processInfo.arguments.contains("--lookup-states") || ProcessInfo.processInfo.arguments.contains("--hover-states")) ? WordLookupModel(loadSecrets:{ ServiceSecrets() }) : nil)
+        let model=AppModel(dataDirectory:qaDirectory,dictionaryURL:Bundle.main.url(forResource:"ecdict",withExtension:"sqlite") ?? root.appendingPathComponent("DictionaryData/ecdict.sqlite"),lookup:(ProcessInfo.processInfo.arguments.contains("--lookup-states") || ProcessInfo.processInfo.arguments.contains("--hover-states") || ProcessInfo.processInfo.arguments.contains("--m5-pages")) ? WordLookupModel(loadSecrets:{ ServiceSecrets() }) : nil)
         let window=NSWindow(contentRect:NSRect(x:0,y:0,width:1360,height:840),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
         window.title="Lingoholism QA"
         window.titleVisibility = .hidden
@@ -32,6 +32,7 @@ import LingoCore
             await prepareContent(model:model,qaDirectory:qaDirectory)
             if ProcessInfo.processInfo.arguments.contains("--refresh-r2") { await model.refreshContent() }
             if ProcessInfo.processInfo.arguments.contains("--player-check") { await playerCheck(model:model) }
+            if ProcessInfo.processInfo.arguments.contains("--m5-regression") { await m5Regression(model:model) }
             await run(model:model,window:window)
         } }
     }
@@ -85,10 +86,10 @@ import LingoCore
                         for row in try database.rows("SELECT media_id,duration_ms FROM playback_progress") {
                             if let id=row["media_id"],let duration=row["duration_ms"].flatMap(Int.init) { try model.store?.setDuration(mediaID:id,milliseconds:duration) }
                         }
-                        // Authorized read-only snapshot into isolated QA storage. No keys, notes or vocabulary rows copied.
+                        // Authorized read-only snapshot into isolated QA storage. No keys copied; vocabulary/review rows remain in the isolated local QA store.
                         if args.contains("--real-library-snapshot") {
                             let target=try SQLiteDatabase(url:qaDirectory.appendingPathComponent("user.sqlite"))
-                            for table in ["local_media","local_folders","playback_progress","playback_daily"] {
+                            for table in ["local_media","local_folders","playback_progress","playback_daily","vocabulary","review_events","ai_cache"] {
                                 try target.execute("DELETE FROM "+table)
                                 for row in try database.rows("SELECT * FROM "+table) {
                                     let columns=row.keys.sorted()
@@ -97,8 +98,8 @@ import LingoCore
                                 }
                             }
                             model.stats=LearningStatistics(daily:try model.store!.dailySeconds())
-                            model.words=Int(try database.rows("SELECT COUNT(*) AS n FROM vocabulary").first?["n"] ?? "0") ?? 0
-                            model.due=Int(try database.rows("SELECT COUNT(*) AS n FROM vocabulary WHERE due_at<=?",[ISO8601DateFormatter().string(from:Date())]).first?["n"] ?? "0") ?? 0
+                            model.refreshVocabulary()
+                            model.selectedVocabularyID=model.vocabulary.first?.id
                         }
                         try model.rebuildContent()
                         let covers=model.mediaItems.filter { $0.source == .r2 && $0.coverPath != nil }.count
@@ -115,6 +116,28 @@ import LingoCore
                 } catch { print("REAL R2 CACHE CHECK failed (no sensitive details logged)") }
             }
             model.contentStarted=true
+    }
+    static func m5Regression(model: AppModel) async {
+        if let video=model.mediaItems.first(where:{$0.source == .local && $0.kind == .video}) {
+            let start=ProcessInfo.processInfo.systemUptime
+            await model.playback.load(video,model:model);model.playback.play()
+            try? await Task.sleep(for:.seconds(3));model.playback.pause()
+            print("M5 LOCAL LARGE FILE: advancing=\(model.playback.clock.position>Double(video.positionMs)/1000+1), error=\(model.playback.error != nil), elapsed=\(String(format:"%.2f",ProcessInfo.processInfo.systemUptime-start))s")
+        }
+        if let index=model.remoteIndex,let cache=model.contentCache,let raw=index.items.first(where:{$0.type == .video}),let key=raw.subtitleENKey {
+            do {
+                let text=try String(contentsOf:cache.resourceURL(identity:IndexCache.identity(model.configuration),id:raw.id,key:key,updatedAt:index.updatedAt),encoding:.utf8)
+                let start=ProcessInfo.processInfo.systemUptime,cues=SubtitleTimeline.merge(english:SRTParser.parse(text),chinese:[])
+                for ms in stride(from:0,to:cues.last?.endMs ?? 0,by:200) { _=SubtitleTimeline.activeIndex(at:ms,in:cues) }
+                print("M5 WHOLE EPISODE: cues=\(cues.count), parse+all200msLookups=\(String(format:"%.3f",ProcessInfo.processInfo.systemUptime-start))s")
+                // Rapid real dictionary lookups in an isolated no-Key model; not a real AI service check.
+                let local=WordLookupModel(loadSecrets:{ ServiceSecrets() })
+                let start2=ProcessInfo.processInfo.systemUptime
+                for cue in cues.prefix(20) { if let token=SubtitleTokenizer.tokens(cue.english).first(where:{$0.isWord}) { local.select(anchor:"regression",cue:cue,offset:token.id,model:model) } }
+                try? await Task.sleep(for:.milliseconds(400));local.close(allowResume:false)
+                print("M5 RAPID WORDS: 20 selections, finalLoading=\(local.loading), elapsed=\(String(format:"%.3f",ProcessInfo.processInfo.systemUptime-start2))s (isolated no-Key)")
+            } catch { print("M5 WHOLE EPISODE: unavailable") }
+        }
     }
     static func playerCheck(model: AppModel) async {
         let items=model.mediaItems.filter { !ProcessInfo.processInfo.arguments.contains("--r2-only") || $0.source == .r2 }
@@ -155,12 +178,12 @@ import LingoCore
             try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
             for size in [NSSize(width:1360,height:840),NSSize(width:1100,height:700)] {
                 for (index,route) in (arguments.contains("--player-only") ? [Route.video,.audio] : (arguments.contains("--content-only") ? [Route.home,.library,.podcasts] : (arguments.contains("--header-only") ? [Route.home] : Route.allCases))).enumerated() {
-                    if arguments.contains("--player-only") { model.selectedMedia=model.mediaItems.first { $0.source == .local && $0.kind == (route == .audio ? .audio : .video) } }
-                    if arguments.contains("--cached-video-preview"),route == .video,let index=model.remoteIndex,let cache=model.contentCache,let raw=index.items.first(where:{$0.type == .video}),let item=model.mediaItems.first(where:{$0.id == model.remoteMediaID(raw.id)}),let enKey=raw.subtitleENKey {
+                    if arguments.contains("--player-only") || arguments.contains("--m5-pages") { model.selectedMedia=model.mediaItems.first { $0.source == .local && $0.kind == (route == .audio ? .audio : .video) } }
+                    if arguments.contains("--cached-video-preview"),[Route.video,.word].contains(route),let index=model.remoteIndex,let cache=model.contentCache,let raw=index.items.first(where:{$0.type == .video}),let item=model.mediaItems.first(where:{$0.id == model.remoteMediaID(raw.id)}),let enKey=raw.subtitleENKey {
                         let identity=IndexCache.identity(model.configuration)
                         let en=try String(contentsOf:cache.resourceURL(identity:identity,id:raw.id,key:enKey,updatedAt:index.updatedAt),encoding:.utf8)
                         let zh=try raw.subtitleZHKey.map { try String(contentsOf:cache.resourceURL(identity:identity,id:raw.id,key:$0,updatedAt:index.updatedAt),encoding:.utf8) } ?? ""
-                        model.playback.pause();model.playback.player.replaceCurrentItem(with:nil)
+                        model.playback.freezeClockForPreview();model.playback.player.replaceCurrentItem(with:nil)
                         model.selectedMedia=item;model.playback.item=item
                         model.playback.clock.duration=Double(item.durationMs ?? 0)/1000;model.playback.clock.position=Double(item.positionMs)/1000;model.playback.clock.cueIndex=nil
                         model.playback.cues=SubtitleTimeline.merge(english:SRTParser.parse(en),chinese:SRTParser.parse(zh))
@@ -186,6 +209,28 @@ import LingoCore
                             try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-"+name+".png"))
                         }
                         model.english=true;model.chinese=true
+                    }
+                    if arguments.contains("--m5-pages"),route == .word,let word=model.vocabulary.first(where:{ word in !word.explanation.isEmpty && model.playback.cues.contains(where:{$0.english == word.sentenceEN}) }),let cue=model.playback.cues.first(where:{$0.english == word.sentenceEN}),let token=SubtitleTokenizer.tokens(cue.english).first(where:{ $0.isWord && ((try? model.dictionary?.lookup($0.text))?.word == word.lemma) }) {
+                        model.playback.clock.position=Double(cue.startMs)/1000+0.1;model.playback.clock.cueIndex=model.playback.cues.firstIndex(where:{$0.id == cue.id})
+                        model.lookup.select(anchor:"overlay:"+cue.id+":"+String(token.id),cue:cue,offset:token.id,model:model)
+                        try await Task.sleep(for:.milliseconds(500));view.layoutSubtreeIfNeeded()
+                        try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-dictionary.png"));model.lookup.close()
+                    }
+                    if arguments.contains("--m5-pages"),route == .review {
+                        model.review.start(model:model,restart:true)
+                        if model.review.current == nil {
+                            // Isolated copy: use its actual saved words and reset only their copied due times.
+                            let db=try SQLiteDatabase(url:model.contentCache!.directory.deletingLastPathComponent().appendingPathComponent("user.sqlite"))
+                            try db.execute("UPDATE vocabulary SET due_at=?",[ISO8601DateFormatter().string(from:Date())]);model.refreshVocabulary();model.review.start(model:model,restart:true)
+                        }
+                        try await Task.sleep(for:.milliseconds(100));view.layoutSubtreeIfNeeded()
+                        try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-question.png"))
+                        model.review.revealed=true
+                        try await Task.sleep(for:.milliseconds(100));view.layoutSubtreeIfNeeded()
+                        try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-revealed.png"))
+                        while model.review.current != nil { model.review.revealed=true;model.review.grade(.good,model:model);if model.review.error != nil { break } }
+                        try await Task.sleep(for:.milliseconds(100));view.layoutSubtreeIfNeeded()
+                        try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-complete.png"))
                     }
                     if arguments.contains("--lookup-states"),route == .audio,let item=model.selectedMedia {
                         await model.playback.load(item,model:model)
@@ -245,7 +290,8 @@ import LingoCore
     static func snapshot(_ view: NSView,size: NSSize,url: URL) throws {
         guard view.bounds.size == size else { throw CaptureError.wrongSize }
         guard let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) else { throw CaptureError.missingView }
-        view.cacheDisplay(in:view.bounds,to:bitmap)
+        let target=(view.superview?.bounds.size == size ? view.superview : nil) ?? view
+        target.cacheDisplay(in:target.bounds,to:bitmap)
         guard let data=bitmap.representation(using:.png,properties:[:]) else { throw CaptureError.missingView }
         if ProcessInfo.processInfo.arguments.contains("--capture-stream") {
             print("PNG:"+url.lastPathComponent+":"+data.base64EncodedString())

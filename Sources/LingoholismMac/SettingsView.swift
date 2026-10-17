@@ -39,18 +39,18 @@ struct SettingsView: View {
                     group("播放与字幕") {
                         toggleRow("默认英文字幕",detail:"与视频学习页字幕开关保持一致",value:$model.english,key:"subtitle.en")
                         toggleRow("默认中文字幕",detail:"独立控制中文叠层",value:$model.chinese,key:"subtitle.zh")
-                        fieldRow("默认播放速度",detail:"播放接入后采用此偏好，不改变音调") {
+                        fieldRow("默认播放速度",detail:"即时调整播放速度，不改变音调") {
                             Picker("默认播放速度",selection:$model.speed) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag($0) } }.labelsHidden().frame(width:110).onChange(of:model.speed) { _,v in model.savePreference("playback.speed",String(v)) }
                         }
                         toggleRow("查词时暂停",detail:"默认开启，关闭词卡后恢复打开前状态；手动操作优先",value:$model.pauseLookup,key:"lookup.pause")
-                        toggleRow("字幕列表自动跟随",detail:"播放器接入后跟随当前字幕句",value:$model.autoFollow,key:"transcript.follow")
+                        toggleRow("字幕列表自动跟随",detail:"跟随当前句；手动滚动后可回到当前句",value:$model.autoFollow,key:"transcript.follow")
                     }
                     group("学习与发音") {
                         fieldRow("单词发音",detail:"使用系统 TTS 的 en-US 美式音色，不保存音频") { Text("系统语音").foregroundStyle(LingoColors.textSecondary) }
                         toggleRow("App 内复习提醒",detail:"有到期词条时在侧栏提示，不发送系统通知",value:$model.reminder,key:"review.reminder")
                     }
                     group("关于") {
-                        fieldRow("Lingoholism for Mac",detail:"本地优先 · 无后台、无埋点") { Text(version).foregroundStyle(LingoColors.brandText) }
+                        fieldRow("Lingoholism for Mac",detail:"本地优先 · 无后台、无埋点") { HStack { Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:40,height:40);Text(version).foregroundStyle(LingoColors.brandText) } }
                         fieldRow("词典版本",detail:"ECDICT · skywind3000 · MIT License") { Text(model.dictionaryVersion).font(LingoTypography.supporting) }
                         Button("查看 ECDICT 版权声明") { showLicense=true }.buttonStyle(LingoButtonStyle()).padding(LingoSpacing.s4)
                     }

@@ -2,7 +2,7 @@
 
 当前唯一测试入口：[build/Lingoholism.app](/Users/yuming/Documents/Codex/macos/Lingoholism/build/Lingoholism.app)。旧里程碑App已清理；QA专用App仅放build/QA/。构建后整体替换固定入口并清理其他正式App中间产物，详见[清理记录](Docs/Build-Cleanup.md)。
 
-原生 SwiftUI macOS 14+ App；本地优先、无后端。当前 M2：包含工程、设计系统、双 SQLite、ECDICT、设置及 R2/本地内容源；完整播放器尚未实现。iOS 17+ target 只有启动壳。
+原生 SwiftUI macOS 14+ App；本地优先、无后端。当前 M5：包含 R2/本地媒体、共用播放器、双语字幕、ECDICT/语境查词、生词本与间隔重复复习。iOS 17+ target 只有启动壳。
 
 ## 构建与启动
 
@@ -35,13 +35,13 @@ xcodebuild -project Lingoholism.xcodeproj -target LingoholismiOS -sdk iphonesimu
 
 ## 视觉检查与范围
 
-六个常规侧栏入口；Debug 启动时显式传 --show-m1-views 才显示视图检查菜单，Release 编译排除该菜单。锚定点词、语境解释、收藏、SRS 等留到相应里程碑；界面明确显示阶段，不伪造内容或统计。
+六个常规侧栏入口；Debug 启动时显式传 --show-m1-views 才显示视图检查菜单，Release 编译排除该菜单。锚定点词、语境解释、收藏与 SRS 均使用本地真实数据；不伪造内容或统计。
 
 ```sh
 swift run LingoVisualQA --output QA/M1
 ```
 
-截图工具复用实际 SwiftUI 页面与 NSWindow，在隔离空用户库上运行，并注入真实只读 ECDICT 库；不读取 Keychain、不联网、不读取真实用户数据。截图是原生内容区的 Retina 2× 图像，不含系统标题栏。详细验收结果和全量原型对照见 [M1 交付报告](Docs/M1-Delivery.md)。
+截图工具复用实际 SwiftUI 页面与 NSWindow，在隔离空用户库上运行，并注入真实只读 ECDICT 库；不读取 Keychain、不联网、不读取真实用户数据。截图为原生窗口的 Retina 2× 图像，包含系统原生交通灯。详细验收结果和全量原型对照见 [M1 交付报告](Docs/M1-Delivery.md)。
 
 ## M2 内容源
 
@@ -65,3 +65,10 @@ M2 增加 R2 索引/封面/字幕缓存与回退、真实媒体仓储、本地�
 ## M4 查词链
 
 字幕英文点词共用本地ECDICT、独立DeepSeek语境解释、原句缓存与幂等生词保存；完整词卡默认暂停，关闭后按打开前状态恢复，手动操作优先；设置关闭则不干预。悬浮小卡纯本地，并与点击共用暂停/恢复会话；连续换词与升级点击保持原始状态。本轮新增真实AI缓存复核，悬浮接续变更及未验收项见[修复轮2记录](Docs/M4-Fix2-Delivery.md)。真实AI复核详见[M4修复轮1记录](Docs/M4-Fix1-Delivery.md)。
+
+
+## M5 词汇本与复习
+
+词汇本支持词条/词形/释义搜索（200ms debounce）、星标、二次确认删除和词典手动添加。原声回放复用共用播放器，定位保存的时间范围并在句末暂停。复习从真实到期队列读取，先揭示后评分，评分和今日事件在同一事务保存。四档预计间隔由 SRSScheduler 按当前 interval/ease/repetitions/lapses 计算；Again 为短间隔重学，其余按表现增长。
+
+正式图标来源 Resources/Lingoholism.icns，macOS 使用明确 Info.plist 固定图标与版本信息。交付与 QA 的限制见 [M5 报告](Docs/M5-Delivery.md) 和 [QA 逐项结果](Docs/M5-QA-Checklist.md)。

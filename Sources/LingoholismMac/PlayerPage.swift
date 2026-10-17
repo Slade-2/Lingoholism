@@ -47,8 +47,8 @@ struct PlayerPage: View {
                     .overlayPreferenceValue(WordAnchorKey.self) { anchor in WordPopoverLayer(lookup:model.lookup,anchor:anchor) }
                     .overlay(alignment:.top) { PlayerStatus(coordinator:model.playback) }
                     .background(PlayerKeyboard(coordinator:model.playback,model:model))
-                    .task(id:item.id) { await model.playback.load(item,model:model) }
-                    .onDisappear { model.lookup.close(allowResume:false);model.lookup.hideHover();model.playback.pause() }
+                    .task(id:item.id) { await model.playback.load(item,model:model);await model.replayAfterLoading(item) }
+                    .onDisappear { model.lookup.close(allowResume:false);model.lookup.hideHover();model.playback.cancelSentencePlayback();model.playback.pause() }
                     .onReceive(model.playback.clock.$cueIndex.removeDuplicates().dropFirst()) { _ in model.lookup.close();model.lookup.hideHover() }
                     .onReceive(model.lookup.$showDetails) { show in if show { tab="词汇";cinema=false;audioDetails=true;model.lookup.showDetails=false } }
             } else { StatePanel(title:"尚未选择媒体",detail:"从资料库选择一个视频或音频。",actionTitle:"打开资料库",action:{ model.route = .library }) }
@@ -151,7 +151,7 @@ struct SubtitleOverlay: View {
 struct TranscriptView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var coordinator: PlaybackCoordinator
-    @ObservedObject private var clock: PlaybackClock
+    private let clock: PlaybackClock
     @State private var following=true
     @State private var instanceID=UUID().uuidString
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
@@ -162,7 +162,7 @@ struct TranscriptView: View {
             if coordinator.cues.isEmpty { StatePanel(title:"暂无可用字幕",detail:"其他播放控制仍可正常使用。") }
             else {
                 ScrollViewReader { reader in
-                    ScrollView { LazyVStack(alignment:.leading,spacing:LingoSpacing.s2) {
+                    List {
                         ForEach(Array(coordinator.cues.enumerated()),id:\.element.id) { index,cue in
                             HStack(alignment:.top) {
                                 Text(PlaybackControls.time(Double(cue.startMs)/1000)).monospacedDigit().font(LingoTypography.caption).allowsHitTesting(false)
@@ -173,19 +173,26 @@ struct TranscriptView: View {
                             }.padding(LingoSpacing.s3).frame(maxWidth:.infinity,alignment:.leading)
                                 .background {
                                     Button { coordinator.seek(Double(cue.startMs)/1000) } label: {
-                                        RoundedRectangle(cornerRadius:LingoRadius.control).fill(clock.cueIndex == index ? LingoColors.brandSoft : LingoColors.surfaceSubtle).contentShape(Rectangle())
+                                        TranscriptCueBackground(clock:clock,index:index).contentShape(Rectangle())
                                     }.buttonStyle(.plain).accessibilityLabel("跳到字幕，"+cue.english)
-                                }.id(cue.id)
+                                }.id(cue.id).listRowInsets(EdgeInsets(top:0,leading:0,bottom:LingoSpacing.s2,trailing:0)).listRowSeparator(.hidden).listRowBackground(Color.clear)
 
                         }
-                    } }.simultaneousGesture(DragGesture(minimumDistance:2).onChanged { _ in following=false;model.lookup.hideHover() })
+                    }.listStyle(.plain).scrollContentBackground(.hidden).simultaneousGesture(DragGesture(minimumDistance:2).onChanged { _ in following=false;model.lookup.hideHover() })
                         .background(ScrollIntentObserver { following=false;model.lookup.hideHover() })
-                        .onChange(of:clock.cueIndex) { _,index in if following && model.autoFollow,let index { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
+                        .onReceive(clock.$cueIndex.removeDuplicates()) { index in if following && model.autoFollow,let index,coordinator.cues.indices.contains(index) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
                         .onChange(of:following) { _,value in if value,let index=clock.cueIndex { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
                 }
             }
         }.padding(LingoSpacing.s3)
     }
+}
+/// Keep the 200ms clock out of the collection identity/layout graph.
+/// Only the cue background needs a clock-driven redraw.
+private struct TranscriptCueBackground: View {
+    @ObservedObject var clock: PlaybackClock
+    let index: Int
+    var body: some View { RoundedRectangle(cornerRadius:LingoRadius.control).fill(clock.cueIndex == index ? LingoColors.brandSoft : LingoColors.surfaceSubtle) }
 }
 struct NotesPanel: View {
     @ObservedObject var coordinator: PlaybackCoordinator

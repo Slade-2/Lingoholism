@@ -6,7 +6,7 @@ public final class UserStore {
         database = try SQLiteDatabase(url: url)
         try database.transaction {
             for sql in Self.schema { try database.execute(sql) }
-            try database.execute("PRAGMA user_version = 2")
+            try database.execute("PRAGMA user_version = 3")
         }
     }
     public func setting(_ key: String) throws -> String? {
@@ -118,6 +118,36 @@ public final class UserStore {
         let now=ISO8601DateFormatter().string(from:Date())
         try database.execute("INSERT INTO vocabulary (id,created_at,updated_at,lemma,display_form,phonetic,part_of_speech,meaning_zh,definition_en,ai_explanation,sentence_en,sentence_zh,source_media_id,source_cue_id,sentence_start_ms,sentence_end_ms,due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lemma) DO NOTHING",[UUID().uuidString,now,now,entry.lemma,entry.displayForm,entry.phonetic,entry.partOfSpeech,entry.chinese,entry.english,entry.explanation,entry.sentenceEN,entry.sentenceZH,entry.mediaID,entry.cueID,entry.startMs.map(String.init),entry.endMs.map(String.init),now])
     }
+    public func vocabularyRecords() throws -> [VocabularyRecord] {
+        try database.rows("SELECT * FROM vocabulary ORDER BY created_at DESC,id").map(VocabularyRecord.init)
+    }
+    public func setStarred(id: String,value: Bool) throws {
+        try database.execute("UPDATE vocabulary SET starred=?,updated_at=? WHERE id=?",[value ? "1" : "0",ISO8601DateFormatter().string(from:Date()),id])
+    }
+    public func deleteVocabulary(id: String) throws {
+        // Review history remains for truthful daily summaries, even after deleting a word.
+        try database.execute("DELETE FROM vocabulary WHERE id=?",[id])
+    }
+    @discardableResult public func gradeVocabulary(id: String,rating: ReviewRating,now: Date = Date()) throws -> VocabularyRecord {
+        var updated: VocabularyRecord?
+        try database.transaction {
+            guard let row=try database.rows("SELECT * FROM vocabulary WHERE id=?",[id]).first else { throw LingoError.message("词条已删除，请刷新复习队列。") }
+            let word=VocabularyRecord(row:row)
+            guard word.dueAt<=now else { throw LingoError.message("此词条尚未到期，请刷新复习队列。") }
+            let state=SRSScheduler().nextState(word.review,rating:rating),formatter=ISO8601DateFormatter()
+            let stamp=formatter.string(from:now),due=formatter.string(from:now.addingTimeInterval(state.interval))
+            try database.execute("UPDATE vocabulary SET updated_at=?,review_state=?,due_at=?,interval_seconds=?,ease=?,repetitions=?,lapses=?,last_reviewed_at=? WHERE id=?",[stamp,rating == .again ? "relearning" : "review",due,String(state.interval),String(state.ease),String(state.repetitions),String(state.lapses),stamp,id])
+            try database.execute("INSERT INTO review_events (id,created_at,updated_at,vocabulary_id,rating,previous_due_at,next_due_at,interval_seconds) VALUES (?,?,?,?,?,?,?,?)",[UUID().uuidString,stamp,stamp,id,rating.rawValue,row["due_at"],due,String(state.interval)])
+            updated=try database.rows("SELECT * FROM vocabulary WHERE id=?",[id]).first.map(VocabularyRecord.init)
+        }
+        return updated!
+    }
+    public func reviewSummary(now: Date = Date(),calendar: Calendar = .current) throws -> ReviewSummary {
+        let start=calendar.startOfDay(for:now),end=calendar.date(byAdding:.day,value:1,to:start)!
+        let formatter=ISO8601DateFormatter()
+        let row=try database.rows("SELECT COUNT(*) AS ratings,COUNT(DISTINCT vocabulary_id) AS words FROM review_events WHERE created_at>=? AND created_at<?",[formatter.string(from:start),formatter.string(from:end)]).first
+        return ReviewSummary(ratings:Int(row?["ratings"] ?? "0") ?? 0,words:Int(row?["words"] ?? "0") ?? 0)
+    }
     public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","playback.speed","lookup.pause","transcript.follow","review.reminder"]
     private static let identity = "id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL"
     private static let schema = [
@@ -126,6 +156,7 @@ public final class UserStore {
         "CREATE TABLE IF NOT EXISTS playback_progress (\(identity), media_id TEXT NOT NULL UNIQUE, position_ms INTEGER NOT NULL DEFAULT 0 CHECK(position_ms>=0), duration_ms INTEGER, completed INTEGER NOT NULL DEFAULT 0, last_played_at TEXT)",
         "CREATE TABLE IF NOT EXISTS playback_daily (\(identity), media_id TEXT NOT NULL, day TEXT NOT NULL, seconds REAL NOT NULL CHECK(seconds>=0), UNIQUE(media_id,day))",
         "CREATE TABLE IF NOT EXISTS vocabulary (\(identity), lemma TEXT NOT NULL UNIQUE COLLATE NOCASE, display_form TEXT NOT NULL, phonetic TEXT, part_of_speech TEXT, meaning_zh TEXT, definition_en TEXT, ai_explanation TEXT, sentence_en TEXT, sentence_zh TEXT, source_media_id TEXT, source_cue_id TEXT, sentence_start_ms INTEGER, sentence_end_ms INTEGER, starred INTEGER NOT NULL DEFAULT 0, review_state TEXT NOT NULL DEFAULT 'new', due_at TEXT NOT NULL, interval_seconds REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, repetitions INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, last_reviewed_at TEXT)",
+        "CREATE TABLE IF NOT EXISTS review_events (\(identity), vocabulary_id TEXT NOT NULL, rating TEXT NOT NULL, previous_due_at TEXT NOT NULL, next_due_at TEXT NOT NULL, interval_seconds REAL NOT NULL)",
         "CREATE TABLE IF NOT EXISTS ai_cache (\(identity), context_hash TEXT NOT NULL UNIQUE, lemma TEXT NOT NULL, sentence TEXT NOT NULL, explanation TEXT NOT NULL, model TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS notes (\(identity), media_id TEXT NOT NULL, time_ms INTEGER NOT NULL CHECK(time_ms>=0), text TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS settings (\(identity), key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)",

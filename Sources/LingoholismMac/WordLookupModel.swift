@@ -125,7 +125,9 @@ private actor DictionaryWorker {
                 guard !Task.isCancelled,generation == request else { return }
                 definition=match.definition;range=match.range
                 if range.length>0 { displayForm=(cue.english as NSString).substring(with:range) }
-                saved=try model.store?.vocabulary(lemma:lemma) != nil
+                let record=try model.store?.vocabulary(lemma:lemma)
+                saved=record != nil
+                if let id=record?["id"] { model.selectedVocabularyID=id }
             } catch { guard generation == request else { return };dictionaryError="本地词典暂时无法查询，请重试。" }
             guard !Task.isCancelled,generation == request else { return }
             loading=false;explain(model:model)
@@ -163,7 +165,7 @@ private actor DictionaryWorker {
         guard let cue,let store=model.store else { saveError="本地数据库不可用，请重试。";return }
         do {
             try store.saveVocabulary(VocabularyEntry(lemma:lemma,displayForm:displayForm,definition:definition,explanation:explanation,sentenceEN:cue.english,sentenceZH:cue.chinese,mediaID:mediaID,cueID:cue.id,startMs:cue.startMs,endMs:cue.endMs))
-            saved=true;saveError=nil;let counts=try store.counts();model.words=counts.words;model.due=counts.due
+            saved=true;saveError=nil;model.refreshVocabulary();model.selectedVocabularyID=try store.vocabulary(lemma:lemma)?["id"]
         } catch { saveError="未能保存生词，请检查磁盘空间后重试。" }
     }
     func speak(text: String? = nil) {

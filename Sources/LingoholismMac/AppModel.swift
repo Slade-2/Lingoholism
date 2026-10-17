@@ -14,6 +14,13 @@ enum Route: String, CaseIterable, Identifiable {
 }
 @MainActor final class AppModel: ObservableObject {
     let playback=PlaybackCoordinator()
+    let review=ReviewSession()
+    @Published var vocabulary: [VocabularyRecord]=[]
+    @Published var selectedVocabularyID: String?
+    @Published var vocabularyError: String?
+    @Published var replayError: String?
+    private var pendingSentence: VocabularyRecord?
+    @Published var todayReview: ReviewSummary?
     let lookup: WordLookupModel
     var lookupDictionaryURL: URL? { dictionaryURL }
     @Published var route: Route = .home
@@ -78,7 +85,7 @@ enum Route: String, CaseIterable, Identifiable {
             reminder=try store?.setting("review.reminder") != "false"
             lastSync=try store?.setting("r2.lastSync") ?? "尚未同步"
             r2Status=try store?.setting("r2.status") ?? "尚未测试"
-            let counts=try store!.counts(); words=counts.words; due=counts.due
+            refreshVocabulary()
             stats=LearningStatistics(daily:try store!.dailySeconds())
             if let url=dictionaryURL {
                 do { dictionary=try DictionaryService(url:url); dictionaryVersion=dictionary!.version }
@@ -98,6 +105,37 @@ enum Route: String, CaseIterable, Identifiable {
             }
         } catch { startupError=error.localizedDescription }
     }
+    func refreshVocabulary() {
+        do {
+            guard let store else { throw LingoError.message("本地数据库尚未打开。") }
+            vocabulary=try store.vocabularyRecords()
+            let counts=try store.counts();words=counts.words;due=counts.due
+            todayReview=try store.reviewSummary();vocabularyError=nil
+        } catch { vocabularyError="词汇记录读取失败，请重试。" }
+    }
+    func star(_ word: VocabularyRecord) {
+        do { try store?.setStarred(id:word.id,value:!word.starred);refreshVocabulary() }
+        catch { vocabularyError="星标未保存，请重试。" }
+    }
+    func deleteWord(_ word: VocabularyRecord) {
+        do { try store?.deleteVocabulary(id:word.id);refreshVocabulary();if selectedVocabularyID == word.id { selectedVocabularyID=nil } }
+        catch { vocabularyError="词条未删除，请重试。" }
+    }
+    func canReplay(_ word: VocabularyRecord) -> Bool {
+        guard let id=word.mediaID,let start=word.startMs,let end=word.endMs,end>start else { return false }
+        return mediaItems.contains { $0.id == id && !$0.missing }
+    }
+    func replay(_ word: VocabularyRecord) {
+        guard canReplay(word),let item=mediaItems.first(where:{$0.id == word.mediaID}) else { replayError="原媒体已移除或无法定位，请在资料库重新定位。";return }
+        replayError=nil;pendingSentence=word;openContent(item)
+    }
+    func replayAfterLoading(_ item: ContentItem) async {
+        guard let word=pendingSentence,word.mediaID == item.id else { return }
+        pendingSentence=nil
+        guard selectedMedia?.id == item.id,[Route.video,.audio].contains(route),let start=word.startMs,let end=word.endMs else { return }
+        await playback.playSentence(startMs:start,endMs:end)
+    }
+
     func refreshSecretStatus() throws {
         let secrets=try keychain.load()
         savedAccess = !secrets.accessKeyID.isEmpty

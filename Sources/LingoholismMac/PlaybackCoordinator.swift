@@ -30,6 +30,8 @@ import LingoCore
     private var lastTick=ProcessInfo.processInfo.systemUptime
     private var lastPosition=0.0
     private var lastSave=ProcessInfo.processInfo.systemUptime
+    private var sentenceEnd: Double?
+    private var seekRevision=0
     private var seeking=false
     private var refreshed=false
     private var hasPlayed=false
@@ -48,7 +50,7 @@ import LingoCore
         guard force || self.item?.id != item.id else { return }
         let resumePosition=self.item?.id == item.id ? clock.position : Double(item.positionMs)/1000
         model.lookup.close(allowResume:false);model.lookup.hideHover()
-        pause();flush();generation=UUID();let request=generation
+        sentenceEnd=nil;pause();flush();generation=UUID();let request=generation
         for url in scopes { url.stopAccessingSecurityScopedResource() };scopes=[]
         self.model=model;self.item=item;loading=true;error=nil;cues=[];chineseCues=[];notes=[];hasPlayed=false;refreshed=false
         clock.position=resumePosition;clock.duration=Double(item.durationMs ?? 0)/1000;clock.cueIndex=nil
@@ -113,12 +115,28 @@ import LingoCore
     func pause() { tick(player.currentTime().seconds);player.pause();clock.playing=false;flush() }
     func toggle() { manualPlaybackRevision+=1;clock.playing ? pause() : play() }
     func seek(_ seconds: Double) {
-        let request=generation
+        sentenceEnd=nil;seekRevision+=1
+        let request=generation,seekID=seekRevision
         seeking=true;lastTick=ProcessInfo.processInfo.systemUptime
         let target=max(0,clock.duration>0 ? min(seconds,clock.duration) : seconds)
         clock.position=target;lastPosition=target
-        player.seek(to:CMTime(seconds:target,preferredTimescale:1000),toleranceBefore:.zero,toleranceAfter:.zero) { [weak self] _ in Task { @MainActor in guard let self,self.generation == request else { return };self.seeking=false;self.lastTick=ProcessInfo.processInfo.systemUptime } }
+        player.seek(to:CMTime(seconds:target,preferredTimescale:1000),toleranceBefore:.zero,toleranceAfter:.zero) { [weak self] _ in Task { @MainActor in guard let self,self.generation == request,self.seekRevision == seekID else { return };self.seeking=false;self.lastTick=ProcessInfo.processInfo.systemUptime } }
     }
+    func playSentence(startMs: Int,endMs: Int) async {
+        guard endMs>startMs,startMs>=0,player.currentItem != nil,error == nil else { return }
+        pause();sentenceEnd=nil;seekRevision+=1
+        let request=generation,seekID=seekRevision,manual=manualPlaybackRevision
+        seeking=true
+        let start=Double(startMs)/1000
+        let success=await player.seek(to:CMTime(seconds:start,preferredTimescale:1000),toleranceBefore:.zero,toleranceAfter:.zero)
+        guard request == generation,seekID == seekRevision else { return }
+        seeking=false
+        guard manual == manualPlaybackRevision else { return }
+        guard success else { error="无法定位原句，请重试。";return }
+        clock.position=start;lastPosition=start;sentenceEnd=Double(endMs)/1000
+        play()
+    }
+    func cancelSentencePlayback() { sentenceEnd=nil;seekRevision+=1;seeking=false }
     func sentence(_ offset: Int) {
         guard !cues.isEmpty else { return }
         let previous=cues.lastIndex(where:{ Double($0.startMs)/1000<=clock.position }) ?? 0
@@ -133,6 +151,7 @@ import LingoCore
         if let duration=player.currentItem?.duration.seconds,duration.isFinite,duration>0 { clock.duration=duration }
         clock.playing=player.rate>0
         clock.cueIndex=SubtitleTimeline.activeIndex(at:Int(clock.position*1000),in:cues)
+        if let end=sentenceEnd,!seeking,seconds>=end { sentenceEnd=nil;pause();return }
         if now-lastSave>=5 { flush() }
     }
     #if LINGO_VISUAL_QA

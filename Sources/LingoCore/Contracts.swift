@@ -36,7 +36,13 @@ public struct PersonalEntitlement: EntitlementChecking { public init() {} ; publ
 public protocol MediaRepository { func allItems() throws -> [LibraryItem] }
 public struct EmptyMediaRepository: MediaRepository { public init() {}; public func allItems() throws -> [LibraryItem] { [] } }
 public protocol ReviewScheduling { func nextInterval(state: ReviewState, rating: ReviewRating) -> TimeInterval }
-public struct ReviewState { public var interval: TimeInterval; public var ease: Double; public var repetitions: Int; public var lapses: Int }
-public enum ReviewRating { case again, hard, good, easy }
+public struct ReviewState: Equatable {
+    public var interval: TimeInterval
+    public var ease: Double
+    public var repetitions: Int
+    public var lapses: Int
+    public init(interval: TimeInterval = 0,ease: Double = 2.5,repetitions: Int = 0,lapses: Int = 0) { self.interval=interval;self.ease=ease;self.repetitions=repetitions;self.lapses=lapses }
+}
+public enum ReviewRating: String,CaseIterable { case again, hard, good, easy }
 public protocol PlaybackControlling: AnyObject { func seek(to milliseconds: Int); func pause() }
 public protocol ListeningStrategy { func cueDidEnd(_ cueID: String, playback: PlaybackControlling) }

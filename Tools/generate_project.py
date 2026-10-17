@@ -14,7 +14,7 @@ for platform,folder in [('mac','LingoholismMac'),('ios','LingoholismiOS')]:
   rel=str(path.relative_to(root)); key='file'+rel;filekeys.append(key)
   obj(key,f'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "{rel}"; sourceTree = SOURCE_ROOT;')
   build='build'+rel;obj(build,f'isa = PBXBuildFile; fileRef = {ident(key)};');buildkeys[platform].append(build)
-for path in ['DictionaryData/ecdict.sqlite','Resources/ECDICT-LICENSE.txt','Resources/dictionary-manifest.json']:
+for path in ['DictionaryData/ecdict.sqlite','Resources/ECDICT-LICENSE.txt','Resources/dictionary-manifest.json','Resources/Lingoholism.icns']:
  key='file'+path;filekeys.append(key);obj(key,f'isa = PBXFileReference; lastKnownFileType = file; path = "{path}"; sourceTree = SOURCE_ROOT;')
  build='build'+path;resources.append(build);obj(build,f'isa = PBXBuildFile; fileRef = {ident(key)};')
 obj('package','isa = XCLocalSwiftPackageReference; relativePath = .;')
@@ -29,7 +29,7 @@ for p in ['mac','ios']:
  for config in ['Debug','Release']:
   key=p+config;configs.append(key)
   settings={'PRODUCT_NAME':'Lingoholism' if p=='mac' else 'LingoholismiOS','PRODUCT_BUNDLE_IDENTIFIER':'com.slade2.lingoholism.mac.v1' if p=='mac' else 'com.slade2.lingoholism.ios.v1','ONLY_ACTIVE_ARCH':'YES' if config=='Debug' else 'NO','SWIFT_VERSION':'5.0','GENERATE_INFOPLIST_FILE':'YES','MARKETING_VERSION':'0.1.0','CURRENT_PROJECT_VERSION':'1','CODE_SIGN_STYLE':'Automatic','ENABLE_APP_SANDBOX':'YES','ENABLE_HARDENED_RUNTIME':'YES','INFOPLIST_KEY_LSApplicationCategoryType':'public.app-category.education'}
-  if p=='mac':settings.update(SDKROOT='macosx',MACOSX_DEPLOYMENT_TARGET='14.0',CODE_SIGN_STYLE='Manual',CODE_SIGN_IDENTITY='0EEE41C8B2328176C2A3AE2A1E805F97BD274857',CODE_SIGNING_REQUIRED='YES',CODE_SIGN_INJECT_BASE_ENTITLEMENTS='NO',ENABLE_DEBUG_DYLIB='NO',CODE_SIGN_ENTITLEMENTS='Resources/LingoholismMac.entitlements',INFOPLIST_KEY_NSPrincipalClass='NSApplication',SUPPORTED_PLATFORMS='macosx')
+  if p=='mac':settings.update(SDKROOT='macosx',MACOSX_DEPLOYMENT_TARGET='14.0',CODE_SIGN_STYLE='Manual',CODE_SIGN_IDENTITY='0EEE41C8B2328176C2A3AE2A1E805F97BD274857',CODE_SIGNING_REQUIRED='YES',CODE_SIGN_INJECT_BASE_ENTITLEMENTS='NO',ENABLE_DEBUG_DYLIB='NO',CODE_SIGN_ENTITLEMENTS='Resources/LingoholismMac.entitlements',INFOPLIST_KEY_NSPrincipalClass='NSApplication',GENERATE_INFOPLIST_FILE='NO',INFOPLIST_FILE='Resources/LingoholismMac-Info.plist',SUPPORTED_PLATFORMS='macosx')
   else:settings.update(SUPPORTED_PLATFORMS='iphoneos iphonesimulator',SDKROOT='iphoneos',IPHONEOS_DEPLOYMENT_TARGET='17.0',TARGETED_DEVICE_FAMILY='1,2',INFOPLIST_KEY_UILaunchScreen_Generation='YES',INFOPLIST_KEY_UIApplicationSceneManifest_Generation='YES')
   obj(key,'isa = XCBuildConfiguration; name = '+config+'; buildSettings = { '+ ' '.join(f'{k} = "{v}";' for k,v in settings.items())+' };')
  obj('config'+p,f'isa = XCConfigurationList; buildConfigurations = {refs(configs)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
