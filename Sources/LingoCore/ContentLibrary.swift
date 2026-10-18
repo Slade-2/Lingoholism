@@ -15,6 +15,7 @@ public struct ContentItem: Identifiable, Codable, Equatable {
     public var durationMs: Int?
     public var difficulty: String?
     public var category: String?
+    public var managedFilename: String?
     public var bookmark: Data?
     public var folderBookmark: Data?
     public var missing: Bool = false

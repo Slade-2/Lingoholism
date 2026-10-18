@@ -6,7 +6,11 @@ public final class UserStore {
         database = try SQLiteDatabase(url: url)
         try database.transaction {
             for sql in Self.schema { try database.execute(sql) }
-            try database.execute("PRAGMA user_version = 3")
+            let columns=try database.rows("PRAGMA table_info(local_media)")
+            if !columns.contains(where: { $0["name"] == "managed_filename" }) {
+                try database.execute("ALTER TABLE local_media ADD COLUMN managed_filename TEXT")
+            }
+            try database.execute("PRAGMA user_version = 4")
         }
     }
     public func setting(_ key: String) throws -> String? {
@@ -39,14 +43,19 @@ public final class UserStore {
     public func localContent() throws -> [ContentItem] {
         try database.rows("SELECT *,CAST(bookmark AS TEXT) AS bookmark_text,CAST(folder_bookmark AS TEXT) AS folder_text FROM local_media").compactMap { row in
             guard let id=row["id"],let kind=LibraryItem.Kind(rawValue:row["type"] ?? "") else { return nil }
-            return ContentItem(id:id,title:row["title"] ?? "",kind:kind,source:.local,addedAt:row["created_at"] ?? "",mediaKey:"",englishKey:row["subtitle_en_bookmark"],chineseKey:row["subtitle_zh_bookmark"],coverPath:row["cover_path"],durationMs:row["duration_ms"].flatMap(Int.init),difficulty:row["difficulty"],category:row["category"],bookmark:row["bookmark_text"].flatMap { Data(base64Encoded:$0) },folderBookmark:row["folder_text"].flatMap { Data(base64Encoded:$0) })
+            var item=ContentItem(id:id,title:row["title"] ?? "",kind:kind,source:.local,addedAt:row["created_at"] ?? "",mediaKey:"",englishKey:row["subtitle_en_bookmark"],chineseKey:row["subtitle_zh_bookmark"],coverPath:row["cover_path"],durationMs:row["duration_ms"].flatMap(Int.init),difficulty:row["difficulty"],category:row["category"],bookmark:row["bookmark_text"].flatMap { Data(base64Encoded:$0) },folderBookmark:row["folder_text"].flatMap { Data(base64Encoded:$0) })
+            item.managedFilename=row["managed_filename"]
+            return item
         }
     }
     public func saveLocal(_ item: ContentItem) throws {
-        guard item.source == .local,UUID(uuidString:item.id) != nil,let bookmark=item.bookmark else { throw LingoError.message("本地媒体记录无效。") }
+        guard item.source == .local,UUID(uuidString:item.id) != nil,let bookmark=item.bookmark ?? (item.managedFilename != nil ? Data() : nil) else { throw LingoError.message("本地媒体记录无效。") }
         let now=ISO8601DateFormatter().string(from:Date())
-        try database.execute("INSERT INTO local_media (id,created_at,updated_at,title,type,bookmark,folder_bookmark,subtitle_en_bookmark,subtitle_zh_bookmark,cover_path,duration_ms,difficulty,category) VALUES (?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB),?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,title=excluded.title,bookmark=excluded.bookmark,folder_bookmark=excluded.folder_bookmark,subtitle_en_bookmark=excluded.subtitle_en_bookmark,subtitle_zh_bookmark=excluded.subtitle_zh_bookmark,cover_path=excluded.cover_path,duration_ms=excluded.duration_ms,difficulty=excluded.difficulty,category=excluded.category",[item.id,item.addedAt,now,item.title,item.kind.rawValue,bookmark.base64EncodedString(),item.folderBookmark?.base64EncodedString(),item.englishKey,item.chineseKey,item.coverPath,item.durationMs.map(String.init),item.difficulty,item.category])
-        if let duration=item.durationMs { try setDuration(mediaID:item.id,milliseconds:duration) }
+        try database.transaction {
+            try database.execute("INSERT INTO local_media (id,created_at,updated_at,title,type,bookmark,folder_bookmark,subtitle_en_bookmark,subtitle_zh_bookmark,cover_path,duration_ms,difficulty,category) VALUES (?,?,?,?,?,CAST(? AS BLOB),CAST(? AS BLOB),?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,title=excluded.title,bookmark=excluded.bookmark,folder_bookmark=excluded.folder_bookmark,subtitle_en_bookmark=excluded.subtitle_en_bookmark,subtitle_zh_bookmark=excluded.subtitle_zh_bookmark,cover_path=excluded.cover_path,duration_ms=excluded.duration_ms,difficulty=excluded.difficulty,category=excluded.category",[item.id,item.addedAt,now,item.title,item.kind.rawValue,bookmark.base64EncodedString(),item.folderBookmark?.base64EncodedString(),item.englishKey,item.chineseKey,item.coverPath,item.durationMs.map(String.init),item.difficulty,item.category])
+            try database.execute("UPDATE local_media SET managed_filename=? WHERE id=?",[item.managedFilename,item.id])
+            if let duration=item.durationMs { try setDuration(mediaID:item.id,milliseconds:duration) }
+        }
     }
     public func removeLocal(id: String) throws {
         try database.transaction {

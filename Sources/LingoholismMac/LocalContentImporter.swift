@@ -4,8 +4,8 @@ import LingoCore
 import UniformTypeIdentifiers
 
 @MainActor enum LocalContentImporter {
-    static let videoExtensions: Set<String>=["mp4","mov","m4v"]
-    static let audioExtensions: Set<String>=["mp3","m4a","aac","wav","aiff","aif","caf"]
+    static let videoExtensions=LocalMediaFiles.videoExtensions
+    static let audioExtensions=LocalMediaFiles.audioExtensions
     static func resolve(_ bookmark: Data) throws -> URL {
         var stale=false
         return try URL(resolvingBookmarkData:bookmark,options:[.withSecurityScope,.withoutUI],relativeTo:nil,bookmarkDataIsStale:&stale)
@@ -31,7 +31,7 @@ import UniformTypeIdentifiers
         guard FileManager.default.isReadableFile(atPath:url.path) else { throw LingoError.message("文件不可读取，请重新选择文件或授权所在文件夹。") }
         let names=try FileManager.default.contentsOfDirectory(atPath:folder.path)
         let stem=url.deletingPathExtension().lastPathComponent
-        func companion(_ suffix: String) -> URL? { names.first(where: { $0.lowercased() == (stem+suffix).lowercased() }).map { folder.appendingPathComponent($0) } }
+        func companion(_ suffix: String) -> URL? { LocalMediaFiles.companion(media:url,suffix:suffix,candidates:names.map { folder.appendingPathComponent($0) }) }
         let asset=AVURLAsset(url:url)
         guard try await asset.load(.isPlayable) else { throw LingoError.message("此文件的编码不受 AVFoundation 支持，未导入。") }
         let seconds=try await asset.load(.duration).seconds

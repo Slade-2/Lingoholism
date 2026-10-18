@@ -2,7 +2,7 @@
 
 当前唯一测试入口：[build/Lingoholism.app](/Users/yuming/Documents/Codex/macos/Lingoholism/build/Lingoholism.app)。旧里程碑App已清理；QA专用App仅放build/QA/。构建后整体替换固定入口并清理其他正式App中间产物，详见[清理记录](Docs/Build-Cleanup.md)。
 
-原生 SwiftUI macOS 14+ App；本地优先、无后端。当前 M5：包含 R2/本地媒体、共用播放器、双语字幕、ECDICT/语境查词、生词本与间隔重复复习。iOS 17+ target 只有启动壳。
+原生 SwiftUI macOS 14+ App；本地优先、无后端。当前 M5：包含 R2/本地媒体、共用播放器、双语字幕、ECDICT/语境查词、生词本与间隔重复复习。iOS 17+ 的 I1 包含五 Tab、共享内容仓储、沙盒导入、只读词典与独立 Keychain 设置；播放器在 I2 接入。
 
 ## 构建与启动
 
@@ -19,11 +19,15 @@ open build/Lingoholism.app
 
 也可打开 `Lingoholism.xcodeproj`，选择 `LingoholismMac`。词典构建是首次构建前置步骤，数据库约 80 MB，包含 770,611 条词条；不进 Git。App 内置该只读库，运行时不下载词典，不依赖旧数据库。下载源固定 commit 和 SHA-256 见 `Resources/dictionary-manifest.json`；版权声明随 App 分发。
 
-iOS SDK 已安装、runtime 未安装的本机上，可通过直接 target 编译空壳（无法启动模拟器）：
+iOS 打开同一 `Lingoholism.xcodeproj`，选择 `LingoholismiOS` scheme。免费个人团队安装、模拟器验证、范围与未验证项见 [I1 交付报告](Docs/I1-Delivery.md)。先安装一个 iOS Simulator runtime，再执行：
 
 ```sh
-xcodebuild -project Lingoholism.xcodeproj -target LingoholismiOS -sdk iphonesimulator -configuration Debug SYMROOT=build/iOSManual CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+python3 Tools/generate_ios_tokens.py
+python3 Tools/generate_project.py
+xcodebuild -project Lingoholism.xcodeproj -scheme LingoholismiOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/iOSSimulator build
 ```
+
+iOS 使用 `Resources/iOSAssets.xcassets` 内的 AppIcon，来自相同 `.icns`，可用 `python3 Tools/generate_ios_icons.py` 重建；不包含设计稿图片或示例媒体。iOS 颜色由 Mac token 源生成，几何参数来自 iOS 包。仅 iPhone、浅色，最低 iOS 17。
 
 ## 数据与隐私
 

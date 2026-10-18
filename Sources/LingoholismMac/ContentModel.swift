@@ -4,7 +4,7 @@ import LingoCore
 
 @MainActor extension AppModel {
     var configuration: R2Configuration { R2Configuration(endpoint:endpoint,bucket:bucket) }
-    func remoteMediaID(_ id: String) -> String { "r2:"+IndexCache.identity(configuration)+":"+id }
+    func remoteMediaID(_ id: String) -> String { ContentCatalog.remoteID(id,configuration:configuration) }
     func loadContentCache() throws {
         remoteIndex=nil;cachedIndex=false
         if let cached=try contentCache?.load(identity:IndexCache.identity(configuration)) {
@@ -19,18 +19,8 @@ import LingoCore
                 if scope { url.stopAccessingSecurityScopedResource() }
             } else { local[index].missing=true }
         }
-        var remote=(remoteIndex?.items ?? []).map(ContentItem.remote)
-        if let cache=contentCache,let index=remoteIndex {
-            for i in remote.indices {
-                remote[i].id=remoteMediaID(index.items[i].id)
-                if let key=index.items[i].coverKey {
-                    let path=cache.resourceURL(identity:IndexCache.identity(configuration),id:index.items[i].id,key:key,updatedAt:index.updatedAt)
-                    if FileManager.default.fileExists(atPath:path.path) { remote[i].coverPath=path.path }
-                }
-            }
-        }
-        mediaItems=try store?.decorate(local+remote) ?? []
-        mediaItems.sort { $0.sortDate == $1.sortDate ? $0.id<$1.id : $0.sortDate>$1.sortDate }
+        let remote=ContentCatalog.remoteItems(index:remoteIndex,configuration:configuration,cache:contentCache)
+        mediaItems=try store.map { try ContentCatalog.decorate(local+remote,store:$0) } ?? []
         if let store { let counts=try store.counts();words=counts.words;due=counts.due;stats=LearningStatistics(daily:try store.dailySeconds()) }
     }
     func startContent() async {

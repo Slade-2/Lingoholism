@@ -1,5 +1,4 @@
 import XCTest
-import Security
 @testable import LingoCore
 
 final class FoundationTests: XCTestCase {
@@ -8,19 +7,6 @@ final class FoundationTests: XCTestCase {
         try FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
         addTeardownBlock { try? FileManager.default.removeItem(at:url) }
         return url
-    }
-    func testKeychainRoundTripSeparateFromUserCredentials() throws {
-        let service="com.slade2.lingoholism.test.\(UUID().uuidString)"
-        defer { SecItemDelete([kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service] as CFDictionary) }
-        let first=KeychainStore(service:service)
-        XCTAssertTrue(try first.load().accessKeyID.isEmpty)
-        try first.save(ServiceSecrets(accessKeyID:"TESTONLY-NOT-A-REAL-KEY",secretAccessKey:"TESTONLY-NOT-A-REAL-SECRET",deepSeekKey:"TESTONLY-NOT-A-REAL-API-KEY"))
-        let reopened=KeychainStore(service:service)
-        XCTAssertEqual(try reopened.load().secretAccessKey,"TESTONLY-NOT-A-REAL-SECRET")
-        var update=try reopened.load();update.deepSeekKey=""
-        try reopened.save(update)
-        XCTAssertTrue(try first.load().deepSeekKey.isEmpty)
-        XCTAssertEqual(try first.load().accessKeyID,"TESTONLY-NOT-A-REAL-KEY")
     }
     func testLibraryDecodeOptionalSubtitlesAndHonestMetadata() throws {
         let data=Data(#"{"version":1,"updated_at":"2026-10-15T00:00:00Z","items":[{"id":"fixture-a","title":"Audio fixture","type":"audio","media_key":"audio/a.m4a","size_bytes":123,"added_at":"2026-10-15T00:00:00Z"}]}"#.utf8)

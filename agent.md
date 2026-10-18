@@ -162,3 +162,56 @@
 - 核对本地与 origin/main 同为 54f9ca5（M5），符合指定基线。按用户本轮第2项明确授权，仅将完整 Lingoholism_iOS_UI_Package 作为设计参考提交到本地 main，不推送 main。
 - 包含6张概念渲染及 Spec-only / Needs visual 规格；不会将图片、示例媒体或示例数据接入 App 资源。颜色以 Mac 已落地 token 为准。
 - 原有 QA/M1 与 QA/M1-Fixes 删除保留，不纳入提交；本次仅文档/参考资源归档，无功能测试或构建。
+
+
+## 2026-10-17 · I1 工程与数据层（待 iOS 运行和真机验收）
+
+- 从设计归档后的本地 main=7cfeab9 建 codex/i1-foundation；本轮功能未提交/推送，无PR/合并。进度见 Docs/I1-Task.md，交付和限制见 Docs/I1-Delivery.md。
+- 充实原 iOS App target：iPhone/iOS17/浅色/自动个人团队签名、五Tab/Settings返回、真实数据列表、Learn历史选择、只读词典查询、独立iOS Keychain和持久播放偏好。生成iOS几何与Mac同色palette、原icns全尺寸AppIcon，不打包概念稿或示例数据。
+- LingoCore新增ContentCatalog/ContentRepository、统一字幕配对规则、沙盒复制导入actor及UUID相对路径文件管理；DictionaryWorker从Mac下沉共享。用户库schema4仅增managed_filename，原Mac书签不变。导入数据/时长同事务，失败清副本，删除失败还原暂移文件。Mac复用catalog/配对/词典worker，未复制播放、查词会话、统计或SRS。
+- 当前65测试0失败（原51+新增14），Mac Debug/Release固定签名clean build与strict/deep通过；正式GUI资料库5条混排/4词/真实复习统计可读并正常退出。Mac R2自动刷新本轮回退缓存，未声称联网成功。最终正式入口仍仅build/Lingoholism.app。
+- 错误：新增测试最初漏写Data读取的try，已修正；原有Mac测试contacts/CoreData 4097系统日志在基线同样出现，断言全通过，不修改通讯录权限。iOS源码iPhoneOS类型检查通过，但完整构建因缺Simulator runtime在actool失败，不能把它当构建成功。
+- Xcode MobileAsset下载长时间停在准备中；改用Apple公共CDN同一runtime分段下载，完成后核对官方SHA256并经simctl正常验签安装，不绕过校验。下载受本机约1.8MB/s带宽限制，仍在进行。iOS XCTest/UI测试target已准备，尚未运行，不计入通过数。
+- 未迁移/读取Mac密钥给iOS，不碰R2-Tools和/Applications。检测到的连接真机是iPhone17 Pro，未冒充iPhone17e、未选择团队或擅自安装；真实iOS R2/Files/Keychain/17e仍待用户与后续验证。
+
+- 用户随后明确选择先汇报代码和阻塞项、之后继续模拟器验证。后台下载继续，创建当前chat heartbeat lingoholism-i1（每20分钟；下载正常不逐轮通知，完成后验签安装与实际构建运行；续验完暂停），不提交收尾。创建时首次漏destination=thread被工具拒绝，补齐后成功。失败iOS构建归档build/QA/I1/iOSDevice-incomplete与iOSSimulator-incomplete，不能安装；正式模拟器续验使用build/iOSSimulator独立目录。
+
+## 2026-10-17 · I1 再次检查验证条件
+
+- 用户要求现在检查是否可验证；先读记录和代码。重新65测试0失败、Mac Release固定签名clean build及strict/deep成功，正式入口不变；无功能提交、推送、PR或合并。
+- 上轮下载的26.2完整包SHA256正确。原aa extract不处理MobileAsset的metadata封装，按官方aa patch展开成功；首次simctl因磁盘空间拒绝，删除本任务已校验且已展开的临时加密包后正常验签安装，并实际启动iPhone17 Pro模拟器。
+- 发现先前“26.2可替代”判断不成立：actool明确报No simulator runtime version from [23C52] available to use with iphonesimulator SDK version 23F73；scheme也拒绝缺少26.5平台。仅能说OS模拟器启动，不能说App构建/运行或iOS测试通过。保留失败日志，不改SDK/runtime映射、不削弱断言。
+- xcodebuild许可证检查0；首次组件检查69，runFirstLaunch采样停在PackageKit授权调用。未索取密码或自动批准系统授权，已取消自己的等待进程。只删除本轮创建且未安装App的QA模拟器和26.2 runtime，不动其他项目、/Applications或R2-Tools。
+- 取得匹配26.5/23F77官方公共元数据并启动新下载（build/QA/I1/download_runtime_26_5.py，exec session79194，启动PID20044）。SHA256=a0872c9d79380c56f1b3a6397bd15a59d8a50534ac67727d979e56a94e8f840b。新安装脚本支持校验、正确展开、空间检查和正常simctl验签；仅QA临时文件，不改产品。
+
+- 本轮最终：26.5/23F77已完整下载并通过官方SHA256；aa patch展开成功，临时加密包删除腾空间。simctl仍因只余约9.8GiB返回code14“Cannot copy the image because the disk is almost full”。完整镜像保留build/QA/I1/RuntimeDownload/Extracted26_5/AssetData/Restore/094-56039-099.dmg，stage记录可直接续接，无需再下载。建议用户先清至至少25GB可用后重试；自动续验暂停，避免重复无效安装。未删除其他项目/用户文件，未绕过空间/签名/SDK检查，iOS构建、App运行和iOS测试仍未通过或未运行；本轮未改产品代码。
+
+
+## 2026-10-17 · 清理不匹配 runtime 下载残留
+
+- 按用户要求核对后，只清理本任务不适用的26.2下载/解包残留：RuntimeDownload/Extracted、EmptyBase、format-probe.bin及旧download_runtime.py/install_runtime.py；共约48KiB已分配空间。26.2约8GB加密包和已安装镜像此前已删除，本次没有重复宣称释放8GB。
+- simctl核对无已安装runtime；系统Images仅空目录、Caches为0，MobileAsset目录仅4KiB，未发现本轮旧大包。正确26.5约7.9GB镜像、阶段记录和续接脚本保留，不需要重下载；按inode/尺寸/mtime回读确认镜像未被改动。
+- 仅忽略目录内清理及追加本记录；不动代码、用户数据、Mac正式App、/Applications或R2-Tools。不重跑功能测试/构建；以删除后路径检查、镜像回读、Mac现有签名和git diff --check验证。本次没有执行错误；iOS磁盘空间/构建/真机未验证状态不变。
+
+## 2026-10-18 · I1 实际 iOS 构建与模拟器续验
+
+- 用户清出空间后要求测试。保留的26.5/23F77镜像经正常simctl验签成功安装，--move移入系统runtime管理目录；原下载目录仅44KiB元数据，没有重复约8GB包。新建本轮iPhone17e/iOS26.5 QA模拟器，完整模拟器和iPhoneOS arm64构建均通过；后者未签名，未擅自安装真机或选择团队。
+- 首次XCTest构建失败根因是测试target Debug默认编译双架构，而宿主App只编译active架构，链接x86_64时拿到arm64依赖。generate_project.py对齐测试target ONLY_ACTIVE_ARCH配置，未改断言或排除架构来绕过测试。
+- 原15单元+2UI通过后目视检查发现关闭签名构建的模拟器App报Keychain读取失败。恢复Xcode默认模拟器签名后，由Xcode正常注入application-identifier，访问恢复。README/verify.sh同步修正命令；原FoundationTests中的Keychain测试完整移动到共享KeychainTests.swift，原断言逐字保留，iOS hosted target直接编译同一份测试，不复制Keychain逻辑或更改密钥存储。Mac固定签名未改变。
+- 最终Mac 65测试0失败（原51+新增14）；Mac Release固定身份clean build、strict/deep验签通过，正式App仍仅build/Lingoholism.app。iPhone17e模拟器16单元+2UI共18项0失败/0跳过；界面ran→run、五Tab Settings往返、真实iOS隔离Keychain读写/重开/清除通过。源、Mac、iOS双平台包中ECDICT SHA256一致。
+- CUA系统Files选择器实际导入本轮生成的2秒H264 QA视频及.en/.zh/普通SRT。列表出现本地视频和截帧封面；SQLite/文件回读确认双字幕精确配对，普通SRT未复制、媒体哈希相同、无虚构播放历史。Learn无历史落资料库。通过产品确认删除后，UUID沙盒目录及记录消失，4原文件保留。仅QA及本轮隔离模拟器Files含素材，产品不含测试素材。QA脚本最初memset参数Int需显式Int32，已修正；不影响产品代码。
+- 更新Docs/I1-Task.md、Docs/I1-Delivery.md当前状态及证据路径，旧阻塞标为历史。真实R2/断网及DeepSeek联网需用户在iOS重新录入凭据，已请其本机操作而非发聊天；iPhone17e真机、iOS17最低系统等仍未验证。自动续验保持PAUSED；当前codex/i1-foundation、HEAD仍7cfeab9，功能无提交/推送/PR/合并；未进入I2，不动/Applications或R2-Tools，保留原QA删除。
+
+## 2026-10-18 · 用户录入独立R2凭据后的真实在线验收
+
+- 先读agent.md与R2/cache代码。用户自行在模拟器设置录入保存凭据后，重启生产App从真实R2成功同步3条（1视频/2音频）；3张封面+6字幕缓存齐全，原生sips解码3封面成功，尺寸800×800、800×800、1280×720。没有读取/迁移Mac Keychain或输出iOS密钥，QA仅保存脱敏数量/哈希/图像尺寸，未写任何桶对象。
+- CUA坐标点击报noWindowsAvailable；重连、窗口Raise/Fit Screen后仍失败，菜单AX可用。改由已有XCTest五Tab Settings往返用例在真实R2数据下复跑1项0失败，并于Library稳定帧用simctl截图；目视有真实缓存音频封面、来源/类型标签，无虚构时长或进度。该1项属于重复验证，不将18项改报19项。无产品代码/测试断言修改。
+- 为真实断网准备仅QA本地观察脚本：只做在线TCP探测、等待用户断网后计划重开App留证。用户随后明确现在不方便断网、保留未验证，已终止自有脚本；仅armed在线事件，无实际断网或离线重开/截图，无主机网络配置修改。不以注入错误、图标或在线缓存冒充真实断网。
+- 本轮重新swift test 65项0失败，Mac Release固定身份clean build及strict/deep验签通过，正式App仍唯一build/Lingoholism.app。此前iOS16单元+2UI全绿不变，本轮无功能改动。Docs/I1-Task.md、Docs/I1-Delivery.md已更新真实R2证据和未验项。真机、真实断网/恢复、DeepSeek联网、最低iOS17等仍待验；不提交、推送、合并或进入I2，HEAD仍7cfeab9，heartbeat保持暂停，原QA删除保留。
+
+## 2026-10-18 · I1授权提交收尾轮
+
+- 按用户明确授权只做收尾：Delivery改为「I1以模拟器验收通过收尾（2026-10-18）」，据用户提供的信息补记Muse独立GUI点验范围，不将其表述为本轮自己重验。四项未验（iPhone17 Pro真机、真实断网重开、DeepSeek真实联网、iOS17最低版本实机运行）推迟至I2验收，均为I2硬门槛；后续设备统一17 Pro，历史17e记录不再作为验收依据。
+- 本轮swift test再次65项0失败。仅核对已有Mac构建，正式App唯一build/Lingoholism.app；Release签名记录、实际固定证书指纹0EEE41C8B2328176C2A3AE2A1E805F97BD274857和strict/deep验签通过，没有重建、GUI验证或模拟器操作。
+- 为满足干净工作区且不混入无关改动，将原有QA/M1与QA/M1-Fixes删除单独保存在本地stash d45b9b0c9a3dccef6c237ca46d3a435b334c565e，未丢弃其删除意图或提交这些删除。全部I1源码/工程/资源/测试/文档纳入当前分支；build/与QA运行产物遵循.gitignore，不强加入库。
+- 本轮只提交并推送codex/i1-foundation，随后以ls-remote核对远端与本地HEAD。不合并/推送main、不建PR、不进入I2、不改/Applications或R2-Tools；未发现新的测试或签名错误。

@@ -2,14 +2,6 @@ import SwiftUI
 import AVFoundation
 import LingoCore
 
-private actor DictionaryWorker {
-    private var service: DictionaryService?
-    func match(url: URL?,sentence: String,offset: Int) throws -> LookupMatch {
-        guard let url else { throw LingoError.message("词典未安装，请重新构建词典。") }
-        if service == nil { service=try DictionaryService(url:url) }
-        return try service!.match(sentence:sentence,offset:offset)
-    }
-}
 @MainActor final class WordLookupModel: ObservableObject {
     enum AIState: Equatable { case idle,loading,ready(String,cached:Bool),noKey,offline,failed(String) }
     @Published var anchor: String?
