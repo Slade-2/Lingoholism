@@ -41,3 +41,6 @@ local-config.*
 *.local.plist
 /LocalConfig/
 /KeychainExports/
+
+# Xcode-generated Swift Package workspace (keep locally)
+/.swiftpm/xcode/

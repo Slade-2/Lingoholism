@@ -215,3 +215,86 @@
 - 本轮swift test再次65项0失败。仅核对已有Mac构建，正式App唯一build/Lingoholism.app；Release签名记录、实际固定证书指纹0EEE41C8B2328176C2A3AE2A1E805F97BD274857和strict/deep验签通过，没有重建、GUI验证或模拟器操作。
 - 为满足干净工作区且不混入无关改动，将原有QA/M1与QA/M1-Fixes删除单独保存在本地stash d45b9b0c9a3dccef6c237ca46d3a435b334c565e，未丢弃其删除意图或提交这些删除。全部I1源码/工程/资源/测试/文档纳入当前分支；build/与QA运行产物遵循.gitignore，不强加入库。
 - 本轮只提交并推送codex/i1-foundation，随后以ls-remote核对远端与本地HEAD。不合并/推送main、不建PR、不进入I2、不改/Applications或R2-Tools；未发现新的测试或签名错误。
+
+
+## 2026-10-18 · I2 播放、点词与媒体缓存
+
+- 按本轮明确授权将 codex/i1-foundation 的7d0f544 fast-forward至main并推送，ls-remote回读一致；从更新后的main新建codex/i2-player，全部I2工作留在该分支。I2未提交/未推送/未建PR/未合并，等待Muse与用户验收。
+- 先读agent.md、Mac播放器/查词/数据层、iOS Handoff/状态矩阵与token。把原Mac PlaybackCoordinator/Clock（AVPlayer、200ms时钟、真实墙钟统计、5秒/生命周期保存、原声句回放、笔记）下沉LingoCore；Mac只保留文件授权/资源解析。共享LookupServices承担AI缓存优先与幂等保存，iOS PlayerLookupSession直接接既有LookupPlaybackSession，无业务逻辑复制到iOS View、无悬停卡。
+- iOS接真实视频/音频、16:9/控制/0.5–1.5x保调/独立双字幕偏好/逐句跟随与手滚停跟随、查词Sheet/系统TTS/按需AI/生词完整来源、时间码笔记、视频横屏全屏/控制显隐与字幕；AppModel持有播放器维持路由与进度。音频AVAudioSession playback、background audio、Now Playing、远程播放/暂停/±15s、中断恢复与拔耳机暂停已接线。
+- LingoCore媒体缓存以来源隔离media ID的SHA256为键；顺序GET边流播边写连续前缀、Range/If-Range续存，跳播单独Range不造稀疏完整文件；完整文件在Keychain/网络前本地命中。响应校验后才读部分缓存；200重建、403重签一次、ETag变化拒混写、重定向拒绝；通用MIME按扩展名兜底。默认2GiB、LRU/活动租约、设置档位/精确bytes/清除，旧请求不能重建清除文件，旧租约不能解除新媒体会话保护。索引/封面/字幕独立计量保留。
+- iOS浅色Mac语义palette未改，所有新View仅用主题；44pt热区、iOS几何token、26pt Sheet。全屏/无Sheet播放器/Notes/Settings等无独立视觉稿状态只按规格实现，不宣称像素级验收。无示例数据或媒体入产品，R2仅GET，本轮不开发I3/I4、不动/Applications或R2-Tools、不迁移Mac密钥。
+- 错误与修复：下沉后QA编译条件使freezeClockForPreview不可见，保留共享QA接口；Swift闭包self显式捕获和测试Data范围编译问题已修；新增笔记测试误用非UUID夹具导致SQLite约束拒绝，改合法UUID，原约束/断言不弱化。颜色审计初版误把clear()方法当颜色字面量，修正审计表达式后通过。复查补ETag/旧租约/过时解析下载器释放及通用MIME边界测试。
+- 验证：Mac swift test最终88项0失败（原51+I1新增14+I2新增23）；Mac Debug/Release固定R2-Tools Dev clean build、strict/deep与指纹通过，唯一正式build/Lingoholism.app最终Release。iPhone17Pro/iOS26.5最终hosted测试48项0失败，未跑UI tests；真实Simulator App与iPhoneOS arm64完整构建成功（后者未签名，不是可安装真机包）。词典源/两端App三份打包SHA256一致，配置确为iPhone/iOS17+/Light/background audio；git diff --check与脚本语法通过。
+- 环境预算：首轮17Pro44项通过；末轮第一次启动遇SpringBoard Busy/preflight（没有断言运行），只再试一次关闭并行测试后48项通过；最后同一交付源码48项再次通过。未下载runtime、未重置模拟器、无GUI点验/截图、无定时轮询。Mac既有contacts/CoreData4097系统日志仍出现但断言全绿，未读取通讯录。
+- Docs/I2-Delivery.md列全Muse与真机清单，缓存媒体/大小/上限/淘汰/清除专项表独立列出。免费签名首次安装、真实断网重开、DeepSeek真实联网、iOS17实机及I2锁屏/后台/物理中断/全屏/真实R2缓存等均未验；48项模拟器与未签名设备构建不替代真机。代码交付后停下等验收指令，修复留原分支。
+
+
+## 2026-10-18 · I2 修复轮1：真实流播栈溢出
+
+- 留在codex/i2-player，只修Muse报告的ProgressiveMediaResource.pump同步递归/热路径问题；未提交、推送、合并或建PR，不GUI点验，不动/Applications、R2-Tools或模拟器数据。
+- 修改前保存核心两文件快照，只加小分片/短Range/空边界URLProtocol夹具：旧实现实际seek+播放推进用例8秒超时、exit1。本次自动化未捕获SIGBUS，未冒充复现相同崩溃。最终同一测试在build/QA/I2/Fix1/RedHarness（旧核心快照）再次8秒超时；不替换工作分支源码，夹具与最终源码逐字回读一致。
+- 根因是respond后把AVFoundation.currentOffset当同步确认且无前进检查，pump递归没有常数上界；边界可重复读同一区间。改为每请求独立cursor/task/续延/元数据状态，响应前推进cursor；每轮最多8×256KiB，只有实际前进且仍有缓存字节才异步续延。缓存完整finish、空回调等网络事件、无字节/无进展EOF报错、截断EOF报错、取消与换媒体移除task、200重建、短206从新cursor续供，均无原地空转。
+- MediaCache初始化/打开核对大小，热路径使用落盘长度/总占用账本；读写句柄复用并在重建/移除/清除/会话结束关闭，未超限不排序，O(1)请求查找与直接task取消，避免多余分片拷贝。不改播放计时/字幕/查词/UI/主题/密钥协议。
+- 新增7项覆盖实际AVPlayer小分片跳播推进、零字节EOF、在途取消/换媒体、缓存截断EOF、完整区间不重复Range、分片200旧前缀/旧长度重建、长度账本及打开时核对。最终Mac95项0失败（原88全部保留），17Pro/iOS26.5 hosted55项0失败（原48全部保留）；分片用例本次11个请求/290批回调，上限断言未放宽。证据在build/QA/I2/Fix1/，Docs/I2-Delivery.md追加红→绿、实现、计数与Muse复验边界。
+- Mac Release固定R2-Tools Dev clean build、strict/deep与证书指纹通过，正式入口仍唯一build/Lingoholism.app。iOS test后重新clean build普通App去掉XCTest插件，验签并simctl install覆盖17Pro；安装二进制hash与build产物一致，未卸载、erase、下载runtime或GUI试探，无环境失败/重试。
+- 审核时“容器UUID必须相同”的假设未成立：安装后路径UUID变更；已修正交付措辞，SQLite仍在、5表计数不变（播放进度1条）、非空R2配置仍在。未读取/清除/迁移真实Keychain值；配置存在不等于密钥可用，实际凭据与S01E01真实播放由Muse复验。QA数据前后元信息与artifact-audit.json记录真实结果，不隐藏路径变化。
+- 本轮不运行iPhoneOS构建/真机验收；真实R2 GUI、后台锁屏/物理中断及原有真机门槛仍未验。自动化、构建和覆盖安装完成后停下等Muse与用户指令。
+
+## 2026-10-18 · I2 修复轮2：进度/偏好/速率
+
+- 读取现有控制接线与清缓存路径，只改三项，仍codex/i2-player、HEAD7d0f544；未提交/推送/合并/PR，不GUI点验，不动/Applications或R2-Tools。
+- 原scrubbing/target只靠Slider结束回调解锁，丢结束事件可遮蔽真实clock。先抽出旧语义，真实PCM会话3秒超时/4断言红；修后共享PlaybackControlState订阅clock，Slider绑定seek既有coordinator，不留显示锁存，结束仅flush。同一会话推进与正常结束跳播均绿；未捕获UIKit为何在音频布局丢结束回调，不冒充GUI复现。
+- 清缓存本身不写偏好，旧直接清除用例即绿。另复现SettingsView.onChange落盘生命周期缺口：模型英文设true而无视图回调，SQLite与重建模型仍false，1测试3断言红。五项偏好改在模型变化时立即保存，初始化不反写；全开/混合开关/速度/容量/清除/重开均绿。用户明确未开CC/未点英文chip，不按误触归因；Muse原始同App内清除后false的触发链仍未确定。新增仅非敏感播放偏好OSLog诊断ready/clear/setter来源，Delivery明确限制，不把落盘缺口当已证实完整GUI根因。
+- 速率文案/无障碍订阅同一rateText，Menu独立观察并随值更新身份；1x→1.5x→1x状态测试绿，native渲染/朗读待Muse。沿用核心播放器/计时/查词/主题，不复制业务逻辑。
+- Mac99/99（原95+4）、17Pro/iOS26.5 hosted62/62（原55+4共享+3模型），不删测试/放宽断言。Mac Release固定身份与strict/deep通过，唯一正式build/Lingoholism.app；iOS最终clean build无XCTest插件、验签后覆盖同一17Pro，未卸载/erase/清数据/重置/下载runtime，二进制hash一致。
+- 紧邻安装前后9表行数/内容摘要完全相同，容器UUID改变；最早测试前与测试后3表摘要有差异、数量全同，旧容器不可回读，不断言全程完全未变。审计首次相等假设失败后保留差异、另存紧邻安装快照，不修改数据库制造通过。未读/清Keychain，凭据实效待Muse。
+- 夹具缺try编译错误已修；红灯为预期断言，不算环境失败。Mac原Fix1取消路径偶现AVFoundation请求已结束忽略提示、原contacts/CoreData4097保留，测试绿，未越范围修第四项或屏蔽。无构建/测试运行环境失败或环境重试。首次追加文档补丁因历史行“系统/物理中断”不匹配失败，核对原文后修正；未覆盖旧记录。证据build/QA/I2/Fix2/，Delivery追加红绿/限制/Muse清单，真机/GUI及第2项完整因果链仍待验。
+
+## 2026-10-18 · I2 修复轮3：首页/字幕/句间控制
+
+- 先读现状代码，在codex/i2-player续修7项，HEAD仍7d0f544，不提交/推送/合并/PR，不GUI点验。用户提供iPhone17Pro Personal Team安装与功能面验收通过背景已追记Delivery，不冒充本轮自测。
+- Home同一LazyVStack重复媒体ID分区与混合高度布局改为普通VStack稳定完整测量；标题/齿轮44pt入口同行，搜索独立在下方，设置导航栏显式显示。代码布局原因分析不等于已用GUI证明消除真机重影。
+- 竖屏视频移除画面内字幕，当前句带在画面外、横屏紧凑贴底。字幕单词固有宽度+保留空格+subheadline，44pt点击overlay不占文字宽度，卡片内边距收紧；短词overlay重叠的精确点词仍待Muse实测，未隐瞒。
+- 三端主控制用核心sentence上一句/播放/下一句，无字幕统一禁用，中文轴fallback、暂停cueIndex同步、首尾与首句之前边界补齐；独立锁屏±15s与Mac Shift方向键保留。CC使用新player.subtitle.en/zh，从旧值一次迁移，底部chip/设置保留旧键，两组即时保存独立，原OSLog保留扩展。
+- 新增共享2测试/iOS模型1测试；最终Mac101=14+87、iOS65全部绿，原99/62完整保留。首次忘加UserStore新键白名单导致iOS17断言失败、Mac批量替换误及快捷键造成编译错误，均修正重跑，不削弱断言。首轮失败iOS测试结束后Package Graph持续输出，停止失效运行，最终源码全量成功。hosted App启动模型改临时隔离目录，测试不依赖真实用户库。
+- Mac脚本首先因项目App运行保护性停止，用户退出后固定签名Release成功，补边界后最终源码再构建成功；唯一正式build/Lingoholism.app，strict/deep与固定证书通过。不动/Applications/旧App/R2-Tools。iOS最终clean build、无XCTest插件、验签后覆盖同一17Pro；设备Shutdown时仅CLI boot一次后重做成功，无轮询、重置、卸载、清数据或大下载。
+- 安装前后9表行数/摘要全同，安装二进制hash相同，容器UUID变化。仅只读审计，未手改真实库或读清Keychain。证据build/QA/I2/Fix3/，Delivery列逐项原因、测试、构建与GUI清单。原真机最低iOS17等未验项保留，本轮不新增GUI/真机结论。
+
+## 2026-10-18 · 用户授权Codex接回修复轮3 GUI复验
+
+- 本轮明确授权覆盖此前不做GUI的分工；先读agent与现状，仅在codex/i2-player/7d0f544续验，无提交/推送/合并/PR。只读基线发现视频66.6%而非约76%，先向用户报告；1词/273569541字节、CC双关/底部双开记录baseline.json，不手改库补基线。
+- 原生CUA无App接口；iOS改用现有XCUITest实际事件+AX、simctl截图/录屏。Home慢速完整上下与快速3次往返真实录屏，ffmpeg skill抽2fps检查未见缺失/重影，标题同行/齿轮/设置往返与各Tab取图。视频竖屏当前句在画面外，全屏隐藏/显示控制两态用稳定simctl截图确认紧凑字幕贴底；源内烧录字幕不冒充App叠加。
+- V4真实失败：That wasn't a real date中点a实际进real，截图/点击坐标/Sheet AX留红证据。仅修iOS词命中：删除重叠独立44pt overlay，以整句统一点击区域+anchor词框最近距离选offset，保留每词无障碍动作，仍复用核心Lookup会话，无业务复制。新增iOS几何回归，66/66（原65+1）绿；原句5词That/wasn't/a/real/date逐一复测正确并截图，长词programmes→programme正常还原也留图。
+- V6独立CC/chip/设置真实操作通过，simctl实际terminate/launch后CC双开、底部双关保留；后来音频点词经GUI重开底部英文，最终状态如实记state-after-ui.json，不偷偷恢复。视频在播查词暂停/关Sheet恢复通过；音频scrub259.829→262.2秒及高亮/1.5x文案AX通过；视频/音频两态句跳与首尾留图。现有3条均有字幕，无字幕按钮仅自动化未GUI，未导入假媒体凑覆盖。
+- Mac按授权打开项目正式build App；CUA接口缺失、精确窗口截图失败两路即止，未碰/Applications旧App/R2-Tools，V5 Mac GUI明确未验。Mac本轮swift test101=14+87全绿，正式构建沿用前轮Release（Mac源码未变）重新strict/deep通过，不谎称重建Mac Release。
+- QA过程定位错误按实际AX纠正：初始That未滚入、AX类型、Learn最近音频、旋转动画重复控件、Form未滚到开关、Switch行中心未触到拨钮。后改点击真实拨钮成功，不当作产品回归；一次QA Query类型编译错误修正。XCTest旋转瞬时截图裁切，不据此改布局，稳定独立simctl截图正常。失败组合结果缺Info无法导出，停止进程/不重复救环境，改用独立成功项目重新留证；实际失败日志/不完整结果保留，不宣称所有GUI脚本零失败。
+- 临时GUI方法复制到build/QA/I2/Fix3/verify/NavigationTests-QA.swift后恢复原测试源，没有把真实R2标题或QA媒体打进产品夹具。受影响iOS66全量、Mac101全量与普通iOS clean build/验签通过，最终覆盖同一17Pro无插件，安装二进制hash一致，紧邻安装九表摘要全同、容器UUID变更。无卸载/erase/重置/GB下载、手工用户库改写或直接Keychain读清。
+- 证据全部verify/，Docs/I2-Delivery追加逐项PASS/PARTIAL与限制，Task同步。V5 Mac/无字幕GUI、真机与最低iOS17等保留未验，完成后停下等用户指令。
+
+
+## 2026-10-21 · I2 修复轮4：字幕稳定与视频控件显隐
+
+- 先读agent及代码，仍codex/i2-player/7d0f544，只改F4-1/F4-2；不提交/推送/合并/PR。本轮继续用户授权GUI分工，以XCUITest真实操作、AX与simctl录屏/截图取证。
+- 行距根因是词和空格token仍有44pt最小高度；删除该布局约束，保留subheadline、正常文字尺寸+1.5pt行间距和整句统一nearest-anchor命中。视频按宽度固定16:9，当前字幕始终满宽挂载，英文3行/中文2行、22pt预留步长+4pt组间距=默认114pt，间隙/关闭语言也留位，超长句在独立语言槽内滚动。音频列表共用紧凑词布局；不复制核心播放/查词逻辑。
+- 新增UI呈现状态统一竖屏/全屏3秒显隐、0.2秒淡出；暂停显示、画面切换、按钮/拖动/菜单重置、查词保护。视频速率/CC使用可观察popover开合，音频保持原Menu及rateText身份刷新。原核心进度/LookupPlaybackSession与两组字幕即时落盘/OSLog保留。
+- 初版实际GUI发现空字幕虽等高却宽度16pt、原生Slider结束丢失导致显隐held不解锁；补满宽，拖动保护改自动复位GestureState，避免再依赖原生editing结束。不用重启页面掩盖同会话问题。旧失败日志和录屏留存。
+- 原句That/wasn't/a/real/date实际词框18pt高，逐个点词Sheet对应正确；音频programmes→programme与anything正确。视频在播查词暂停/关闭恢复、两态句跳、CC/chip独立抽查、音频scrub272.61→274.8与1.5x文案/高亮跟随、首尾均实际执行成功。视频竖屏/全屏3秒隐藏、画面呼出、暂停4秒不隐藏、菜单4秒保持、拖动后1秒在/再3秒隐藏均取证；全屏XCTest截图裁切另用稳定simctl原生截图，不把裁切当产品图。
+- 真实连续S01E01约15:02→15:20含15:11附近字幕间隙录像，8次AX视频矩形(0,116,402,226)与字幕带114pt不变，2fps抽帧未见塌陷/整屏闪烁。额外564帧对比边缘检测top115/116、bottom342/343有1px差异，严格全等false原样记录；不能区分压缩/缩放/检测误差与真实微小跳动，明确未证明逐像素恒定。改前同句图取自10/18真实旧证据，未回装旧版；单行对比不冒充多行行距证明，另有本轮音频两行实际截图。
+- GUI脚本曾遇Slider千位逗号、目标句太远、未退出全屏、重复按钮歧义，据AX修脚本；一次失败后PackageGraph持续输出，停止失效进程，不反复救环境。没有删除失败证据、削弱产品测试或拿源码推断冒充GUI；临时脚本保存QA后恢复原UITest源，不把真实R2标题写进产品。
+- Mac101/101完整保留，本轮Mac正式脚本Release clean build固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857签名与strict/deep通过，正式仅build/Lingoholism.app。iOS69/69=原66+3显隐状态测试（含真实Task3.3秒），最终普通iOS clean build/验签后覆盖同一17Pro，无XCTest插件、二进制hash相同、紧邻安装九表行数/摘要完全相同，容器UUID变化如实记录。无卸载/erase/重置/GB下载，未直接读清Keychain或手改用户库，不碰旧App或R2-Tools。
+- Delivery/Task追加本轮记录，证据build/QA/I2/Fix4/。未真机终验、最低iOS17/各DynamicType/极长句滚动/全屏逐帧未覆盖；连续播放像素严格恒定保留测量限制，不虚报全量GUI/全帧PASS。完成后停下等用户指令。
+
+
+## 2026-10-22 · I2收尾 / I3启动前核查暂停
+
+- 用户授权先提交全部I2、合入并推送main，再建codex/i3-vocabulary开发；I3仍不得提交。先读取agent、状态、忽略规则及未跟踪文件，确认仍codex/i2-player / HEAD7d0f544。
+- 发现唯一非I2源码/文档散落项：.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata，为仅含self引用的Xcode生成workspace，目前未忽略。按发送包第一段第2条“先停下报告清单，不要擅自决定去留”，停止并请用户决定是否保留本地、将/.swiftpm/xcode/加入忽略；尚未改忽略规则或删除文件。
+- git diff --check通过；本次尚未重跑Mac101/iOS69，未提交/合并/推送、未切分支或开始I3实现。用户决定后继续原任务，不把旧测试证据当成本次重跑。
+
+
+## 2026-10-22 · I2授权收尾
+
+- 用户明确允许/.swiftpm/xcode/加入.gitignore并保留本地生成workspace，该变更随I2提交。用户已真机验收I2首版与修复轮1–4。本段将重跑确切工作区Mac101/iOS69，再提交全部I2并快进main、推送核对；I3另起codex/i3-vocabulary，I3改动不得提交。
+
+- 本段实际重跑Mac101/101（14+87）与iOS69/69全绿，未削弱断言，证据build/QA/I3/I2-closeout/。收尾提交覆盖I2首版、修复1–4及V4命中；生成workspace保留本地且忽略。

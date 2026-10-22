@@ -87,11 +87,9 @@ struct PlaybackControls: View {
     private func controlRow(compact: Bool) -> some View {
         let size: CGFloat=compact ? 36 : LingoSpacing.s10
         return HStack(spacing:LingoSpacing.s1) {
-            control("上一句","backward.end",size:size) { coordinator.sentence(-1) }
-            control("后退15秒","gobackward.15",size:size) { coordinator.seek(clock.position-15) }
+            control("上一句","backward.end",size:size) { coordinator.sentence(-1) }.disabled(!coordinator.hasSentenceNavigation)
             control(clock.playing ? "暂停" : "播放",clock.playing ? "pause.fill" : "play.fill",size:compact ? 44 : LingoSpacing.s12,primary:true) { coordinator.toggle() }
-            control("前进15秒","goforward.15",size:size) { coordinator.seek(clock.position+15) }
-            control("下一句","forward.end",size:size) { coordinator.sentence(1) }
+            control("下一句","forward.end",size:size) { coordinator.sentence(1) }.disabled(!coordinator.hasSentenceNavigation)
             Picker("速度",selection:$coordinator.rate) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag(Float($0)) } }
                 .labelsHidden().controlSize(.large).font(.system(size:14,weight:.medium)).frame(width:compact ? 80 : 96,height:size).accessibilityLabel("播放速度")
             Slider(value:Binding(get:{ Double(coordinator.player.volume) },set:{ coordinator.player.volume=Float($0) }),in:0...1)

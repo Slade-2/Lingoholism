@@ -1,4 +1,6 @@
 import SwiftUI
+import Combine
+import OSLog
 import LingoCore
 
 @MainActor final class IOSAppModel: ObservableObject {
@@ -15,8 +17,20 @@ import LingoCore
     @Published var savedSecret=false
     var savedR2: Bool { savedAccess && savedSecret }
     @Published var savedAI=false
-    @Published var pauseLookup=true
-    @Published var speed=1.0
+    @Published var pauseLookup=true { didSet { if preferencesLoaded && pauseLookup != oldValue { preference("lookup.pause",value:String(pauseLookup)) } } }
+    @Published var speed=1.0 { didSet { if preferencesLoaded && speed != oldValue { preference("playback.speed",value:String(speed)) } } }
+    @Published var english=true { didSet { if preferencesLoaded && english != oldValue { preference("subtitle.en",value:String(english)) } } }
+    @Published var chinese=true { didSet { if preferencesLoaded && chinese != oldValue { preference("subtitle.zh",value:String(chinese)) } } }
+    @Published var playerEnglish=true { didSet { if preferencesLoaded && playerEnglish != oldValue { preference("player.subtitle.en",value:String(playerEnglish)) } } }
+    @Published var playerChinese=true { didSet { if preferencesLoaded && playerChinese != oldValue { preference("player.subtitle.zh",value:String(playerChinese)) } } }
+    @Published var autoFollow=true { didSet { if preferencesLoaded && autoFollow != oldValue { preference("transcript.follow",value:String(autoFollow)) } } }
+    @Published var cacheBytes: Int64=0
+    @Published var cacheLimit: Int64=MediaCache.defaultLimit
+    let playback=PlaybackCoordinator()
+    private(set) var mediaCache: MediaCache?
+    private(set) var lookup: PlayerLookupSession?
+    private var audio: IOSAudioPlayback?
+    private var lookupChanges: AnyCancellable?
     @Published var dictionaryVersion="未安装"
     @Published var statistics=LearningStatistics(daily:[:])
     @Published var words=0
@@ -26,22 +40,41 @@ import LingoCore
     private(set) var dictionary: DictionaryWorker?
     private let keychain=KeychainStore(service:"com.slade2.lingoholism.ios.v1")
     private var started=false
+    private var preferencesLoaded=false
+    private let preferenceLog=Logger(subsystem:"com.slade2.lingoholism.ios.v1",category:"PlaybackPreferences")
     var recent: ContentItem? { ContentCatalog.recent(items) }
     var selectedContent: ContentItem? { items.first { $0.id == selectedContentID } }
-    init() {
+    init(dataDirectory: URL?=nil,cacheDirectory: URL?=nil) {
         do {
-            let root=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("Lingoholism",isDirectory:true)
+            let root=try dataDirectory ?? FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("Lingoholism",isDirectory:true)
             try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
             let store=try UserStore(url:root.appendingPathComponent("user.sqlite"))
             endpoint=try store.setting("r2.endpoint") ?? "";bucket=try store.setting("r2.bucket") ?? "media"
             pauseLookup=try store.setting("lookup.pause") != "false"
             speed=Double(try store.setting("playback.speed") ?? "1") ?? 1
             repository=try ContentRepository(store:store,cache:IndexCache(directory:root.appendingPathComponent("ContentCache")),files:ManagedMediaFiles(directory:root.appendingPathComponent("Media")),configuration:R2Configuration(endpoint:endpoint,bucket:bucket))
-            snapshot()
+            english=try store.setting("subtitle.en") != "false";chinese=try store.setting("subtitle.zh") != "false"
+            // Persist the migration once, including false; later list changes never re-seed it.
+            for (key,fallback) in [("player.subtitle.en",english),("player.subtitle.zh",chinese)] {
+                if try store.setting(key) == nil { try store.setSetting(key,value:String(fallback)) }
+            }
+            playerEnglish=try store.setting("player.subtitle.en") != "false"
+            playerChinese=try store.setting("player.subtitle.zh") != "false"
+            autoFollow=try store.setting("transcript.follow") != "false"
+            cacheLimit=Int64(try store.setting("cache.media.limit") ?? "") ?? MediaCache.defaultLimit
+            let cacheRoot=try cacheDirectory ?? FileManager.default.url(for:.cachesDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("LingoholismMedia",isDirectory:true)
+            mediaCache=try MediaCache(directory:cacheRoot,limit:cacheLimit)
+            snapshot();preferencesLoaded=true
         } catch { errorMessage="用户数据库无法打开，请重新启动。\(error.localizedDescription)" }
         // A dictionary failure does not block content or settings.
         if let url=Bundle.main.url(forResource:"ecdict",withExtension:"sqlite") { dictionary=DictionaryWorker(url:url);dictionaryVersion="ECDICT · 本机只读词典" }
         else { dictionaryVersion="词典资源缺失，请重新构建 App。" }
+        if let repository {
+            lookup=PlayerLookupSession(playback:playback,store:repository.store,worker:dictionary ?? DictionaryWorker(),loadSecrets:{ [keychain] in try keychain.load() })
+        }
+        lookupChanges=lookup?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        audio=IOSAudioPlayback(playback:playback)
+        logPreferenceState("ready")
     }
     func start() async {
         guard !started else { return };started=true
@@ -50,6 +83,7 @@ import LingoCore
     }
     func snapshot() {
         guard let repository else { return }
+        cacheBytes=mediaCache?.usage ?? 0
         items=repository.items;stale=repository.stale;fetchedAt=repository.fetchedAt;contentMessage=repository.errorMessage
         do {
             let counts=try repository.store.counts();words=counts.words;due=counts.due
@@ -100,8 +134,19 @@ import LingoCore
     func preference(_ key: String,value: String) {
         do {
             guard let store=repository?.store else { throw LingoError.message("用户数据库尚未打开。") }
+            let loggedKeys: Set<String>=["subtitle.en","subtitle.zh","transcript.follow","lookup.pause","playback.speed","player.subtitle.en","player.subtitle.zh"]
+            if loggedKeys.contains(key) {
+                let old=try store.setting(key) ?? "default",origin=Thread.callStackSymbols.prefix(8).joined(separator:" | ")
+                preferenceLog.notice("write model=\(String(describing:ObjectIdentifier(self)),privacy:.public) key=\(key,privacy:.public) old=\(old,privacy:.public) new=\(value,privacy:.public) origin=\(origin,privacy:.public)")
+            }
             try store.setSetting(key,value:value)
         } catch { errorMessage=error.localizedDescription }
+    }
+    /// Only fixed playback flags and a model identity are logged; never service keys,
+    /// endpoints, sentences, media titles or signed URLs.
+    private func logPreferenceState(_ event: String) {
+        let stored=(try? repository?.store.setting("subtitle.en")) ?? "default"
+        preferenceLog.notice("\(event,privacy:.public) model=\(String(describing:ObjectIdentifier(self)),privacy:.public) en=\(self.english,privacy:.public) zh=\(self.chinese,privacy:.public) follow=\(self.autoFollow,privacy:.public) pauseLookup=\(self.pauseLookup,privacy:.public) storedEN=\(stored,privacy:.public)")
     }
     func importFiles(_ urls: [URL]) async {
         guard !importing,let repository else { return }
@@ -120,6 +165,7 @@ import LingoCore
         do {
             guard let repository else { throw LingoError.message("用户数据库尚未打开。") }
             try repository.remove(item)
+            if playback.item?.id == item.id { lookup?.close(allowResume:false);playback.unload() }
             if selectedContentID == item.id { selectedContentID=nil }
             snapshot()
         } catch { errorMessage=error.localizedDescription }
@@ -131,4 +177,33 @@ import LingoCore
         }
         catch { errorMessage=error.localizedDescription;return false }
     }
+    func open(_ item: ContentItem) { lookup?.close(allowResume:false);selectedContentID=item.id }
+    func loadPlayer(_ item: ContentItem,force: Bool=false) async {
+        guard let repository,let mediaCache else { return }
+        if playback.item?.id != item.id || force { lookup?.close(allowResume:false) }
+        await playback.load(item,store:repository.store,rate:Float(speed),force:force,onSave:{ [weak self,weak repository] in
+            do { try repository?.reload();self?.snapshot() } catch { self?.errorMessage="播放记录显示刷新失败。" }
+        },resolve:{ try await repository.playbackMedia(item,mediaCache:mediaCache,loadSecrets:{ [keychain] in try keychain.load() }) })
+        audio?.update(force:true);cacheBytes=mediaCache.usage
+    }
+    func leavePlayer() {
+        lookup?.close(allowResume:false);playback.flush()
+        if playback.item?.kind == .video { playback.pause() }
+    }
+    func background() {
+        playback.flush()
+        if playback.item?.kind == .video { lookup?.close(allowResume:false);playback.setPlaying(false) }
+    }
+    func setCacheLimit(_ value: Int64) {
+        do { try mediaCache?.setCapacity(value);cacheLimit=value;preference("cache.media.limit",value:String(value));cacheBytes=mediaCache?.usage ?? 0 }
+        catch { errorMessage="缓存容量调整失败，请重试。" }
+    }
+    func clearMediaCache() {
+        logPreferenceState("clear.begin")
+        defer { logPreferenceState("clear.end") }
+        playback.stopCaching()
+        do { try mediaCache?.clear();cacheBytes=mediaCache?.usage ?? 0 }
+        catch { errorMessage="媒体缓存清除失败，请重试。" }
+    }
+
 }

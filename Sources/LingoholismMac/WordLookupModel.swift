@@ -135,16 +135,10 @@ import LingoCore
         ai = .loading
         aiTask=Task {
             do {
-                if let cached=try model.store?.cachedExplanation(lemma:word,sentence:sentence) {
-                    guard generation == request else { return };ai = .ready(cached,cached:true);return
-                }
-                let secrets=try await loadSecrets()
+                guard let store=model.store else { throw LingoError.message("本地数据库不可用。") }
+                let result=try await LookupServices.explanation(store:store,lemma:word,sentence:sentence,loadSecrets:loadSecrets,request:requestExplanation)
                 guard !Task.isCancelled,generation == request else { return }
-                guard !secrets.deepSeekKey.isEmpty else { ai = .noKey;return }
-                let text=try await requestExplanation(secrets.deepSeekKey,word,sentence)
-                guard !Task.isCancelled,generation == request else { return }
-                try model.store?.cacheExplanation(text,lemma:word,sentence:sentence)
-                ai = .ready(text,cached:false)
+                if let result { ai = .ready(result.text,cached:result.cached) } else { ai = .noKey }
             } catch {
                 guard !Task.isCancelled,generation == request else { return }
                 let code=(error as? URLError)?.code
@@ -156,7 +150,7 @@ import LingoCore
     func save(model: AppModel) {
         guard let cue,let store=model.store else { saveError="本地数据库不可用，请重试。";return }
         do {
-            try store.saveVocabulary(VocabularyEntry(lemma:lemma,displayForm:displayForm,definition:definition,explanation:explanation,sentenceEN:cue.english,sentenceZH:cue.chinese,mediaID:mediaID,cueID:cue.id,startMs:cue.startMs,endMs:cue.endMs))
+            try LookupServices.save(store:store,lemma:lemma,displayForm:displayForm,definition:definition,explanation:explanation,cue:cue,mediaID:mediaID)
             saved=true;saveError=nil;model.refreshVocabulary();model.selectedVocabularyID=try store.vocabulary(lemma:lemma)?["id"]
         } catch { saveError="未能保存生词，请检查磁盘空间后重试。" }
     }

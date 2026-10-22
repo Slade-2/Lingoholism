@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 
 /// Platform-neutral IDs, cached artwork, ordering and progress decoration.
 public enum ContentCatalog {
@@ -112,4 +113,54 @@ public enum ContentCatalog {
         stored.category=trimmed.isEmpty ? nil : trimmed
         try store.saveLocal(stored);try reload()
     }
+}
+
+@MainActor public extension ContentRepository {
+    /// Complete media and cached subtitles are resolved before asking for any credentials.
+    func playbackMedia(_ item: ContentItem,mediaCache: MediaCache,loadSecrets: () async throws -> ServiceSecrets) async throws -> PlaybackMedia {
+        let requested=configuration,generation=revision
+        var english="",chinese="",failures: [String]=[]
+        if item.source == .local {
+            let url=try files.mediaURL(item)
+            guard FileManager.default.isReadableFile(atPath:url.path) else { throw LingoError.message("沙盒媒体文件缺失。") }
+            for (key,label) in [(item.englishKey,"英文"),(item.chineseKey,"中文")] {
+                guard let key else { failures.append("缺\(label)字幕");continue }
+                do {
+                    let text=try String(contentsOf:files.file(id:item.id,name:key),encoding:.utf8)
+                    if label == "英文" { english=text } else { chinese=text }
+                } catch { failures.append("\(label)字幕无法读取") }
+            }
+            return PlaybackMedia(url:url,english:english,chinese:chinese,failures:failures)
+        }
+        guard let index,let raw=index.items.first(where:{ContentCatalog.remoteID($0.id,configuration:requested) == item.id}) else { throw LingoError.message("索引不可用，请刷新。") }
+        let handle=try mediaCache.open(mediaID:item.id,version:item.mediaKey+"|"+String(raw.sizeBytes)+"|"+index.updatedAt,fileExtension:(item.mediaKey as NSString).pathExtension)
+        let complete=mediaCache.completedURL(handle)
+        var secrets: ServiceSecrets?
+        if complete == nil { secrets=try await loadSecrets() }
+        guard generation == revision else { throw CancellationError() }
+        for (key,label) in [(item.englishKey,"英文"),(item.chineseKey,"中文")] {
+            guard let key else { failures.append("缺\(label)字幕");continue }
+            let cached=cache.resourceURL(identity:IndexCache.identity(requested),id:raw.id,key:key,updatedAt:index.updatedAt)
+            do {
+                let path: URL
+                if FileManager.default.fileExists(atPath:cached.path) { path=cached }
+                else if complete != nil { failures.append("\(label)字幕未缓存");continue }
+                else { path=try await R2Connection(configuration:requested,secrets:secrets!).cachedResource(cache:cache,id:raw.id,key:key,updatedAt:index.updatedAt) }
+                let text=try String(contentsOf:path,encoding:.utf8)
+                if label == "英文" { english=text } else { chinese=text }
+            } catch { failures.append("\(label)字幕加载失败") }
+        }
+        guard generation == revision else { throw CancellationError() }
+        if let complete { return PlaybackMedia(url:complete,english:english,chinese:chinese,failures:failures,resource:CachedMediaLease(cache:mediaCache,handle:handle)) }
+        let credentials=secrets!
+        let resource=try ProgressiveMediaResource(cache:mediaCache,handle:handle,sign:{ try R2Signer.signedGET(configuration:requested,secrets:credentials,key:item.mediaKey) })
+        return PlaybackMedia(url:resource.asset.url,english:english,chinese:chinese,failures:failures,resource:resource,asset:resource.asset)
+    }
+}
+private final class CachedMediaLease: PlaybackResource {
+    let cache: MediaCache
+    let handle: MediaCache.Handle
+    init(cache: MediaCache,handle: MediaCache.Handle) { self.cache=cache;self.handle=handle;cache.pin(handle) }
+    func stop() { cache.unpin(handle) }
+    func stopCaching() {}
 }

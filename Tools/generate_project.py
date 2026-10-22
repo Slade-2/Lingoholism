@@ -37,14 +37,14 @@ for p in ['mac','ios']:
   if p=='mac':settings.update(SDKROOT='macosx',MACOSX_DEPLOYMENT_TARGET='14.0',CODE_SIGN_STYLE='Manual',CODE_SIGN_IDENTITY='0EEE41C8B2328176C2A3AE2A1E805F97BD274857',CODE_SIGNING_REQUIRED='YES',CODE_SIGN_INJECT_BASE_ENTITLEMENTS='NO',ENABLE_DEBUG_DYLIB='NO',CODE_SIGN_ENTITLEMENTS='Resources/LingoholismMac.entitlements',INFOPLIST_KEY_NSPrincipalClass='NSApplication',GENERATE_INFOPLIST_FILE='NO',INFOPLIST_FILE='Resources/LingoholismMac-Info.plist',SUPPORTED_PLATFORMS='macosx')
   else:
    for k in ['ENABLE_APP_SANDBOX','ENABLE_HARDENED_RUNTIME','INFOPLIST_KEY_LSApplicationCategoryType']:settings.pop(k,None)
-   settings.update(SUPPORTED_PLATFORMS='iphoneos iphonesimulator',SDKROOT='iphoneos',IPHONEOS_DEPLOYMENT_TARGET='17.0',TARGETED_DEVICE_FAMILY='1',GENERATE_INFOPLIST_FILE='NO',INFOPLIST_FILE='Resources/LingoholismiOS-Info.plist',ASSETCATALOG_COMPILER_APPICON_NAME='AppIcon',SUPPORTS_MACCATALYST='NO',SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD='NO')
+   settings.update(SUPPORTED_PLATFORMS='iphoneos iphonesimulator',SDKROOT='iphoneos',IPHONEOS_DEPLOYMENT_TARGET='17.0',TARGETED_DEVICE_FAMILY='1',GENERATE_INFOPLIST_FILE='NO',INFOPLIST_FILE='Resources/LingoholismiOS-Info.plist',ASSETCATALOG_COMPILER_APPICON_NAME='AppIcon',SUPPORTS_MACCATALYST='NO',SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD='NO',ENABLE_TESTABILITY='YES' if config=='Debug' else 'NO')
   obj(key,'isa = XCBuildConfiguration; name = '+config+'; buildSettings = { '+ ' '.join(f'{k} = "{v}";' for k,v in settings.items())+' };')
  obj('config'+p,f'isa = XCConfigurationList; buildConfigurations = {refs(configs)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
  obj('target'+p,f'isa = PBXNativeTarget; buildConfigurationList = {ident("config"+p)}; buildPhases = {refs(["sources"+p,"frameworks"+p,"resources"+p])}; buildRules = (); dependencies = (); name = {"LingoholismMac" if p=="mac" else "LingoholismiOS"}; packageProductDependencies = {refs(["dependency"+p])}; productName = Lingoholism; productReference = {ident("product"+p)}; productType = "com.apple.product-type.application";')
 # Hosted iOS core tests and real navigation UI tests. Neither embeds fixture media in the App.
 testproducts=[]
 for name,paths,ui in [
- ('LingoholismiOSTests',['Tests/LingoCoreTests/IOSFoundationTests.swift','Tests/LingoCoreTests/KeychainTests.swift','Tests/LingoholismiOSTests/BundledDictionaryTests.swift'],False),
+ ('LingoholismiOSTests',['Tests/LingoCoreTests/IOSFoundationTests.swift','Tests/LingoCoreTests/MediaCacheTests.swift','Tests/LingoCoreTests/ProgressiveMediaTests.swift','Tests/LingoCoreTests/PlayerIntegrationTests.swift','Tests/LingoCoreTests/PlaybackControlTests.swift','Tests/LingoCoreTests/LookupPlaybackSessionTests.swift','Tests/LingoCoreTests/KeychainTests.swift','Tests/LingoholismiOSTests/BundledDictionaryTests.swift','Tests/LingoholismiOSTests/AppPreferenceTests.swift'],False),
  ('LingoholismiOSUITests',['Tests/LingoholismiOSUITests/NavigationTests.swift'],True)]:
  testbuilds=[]
  for path in paths:

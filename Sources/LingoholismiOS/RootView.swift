@@ -24,7 +24,7 @@ struct IOSRootView: View {
                         case .home: HomeView(open:open)
                         case .library: LibraryView(open:open)
                         case .learn:
-                            if let item=model.selectedContent ?? model.recent { ContentDetail(item:item) }
+                            if let item=model.selectedContent ?? model.recent { IOSPlayerPage(item:item).id(item.id) }
                             else { LibraryView(open:open) }
                         case .vocabulary: VocabularyEntryView()
                         case .review:
@@ -40,19 +40,22 @@ struct IOSRootView: View {
                     }.frame(maxWidth:.infinity,maxHeight:.infinity).background(theme.canvas).foregroundStyle(theme.textPrimary)
                         .toolbar {
                             ToolbarItem(placement:.topBarTrailing) {
+                                if destination != .home {
                                 NavigationLink { IOSSettingsView() } label: {
-                                    Image(systemName:"person.crop.circle").font(.title2)
+                                    Image(systemName:"gearshape").font(.title2)
                                         .frame(minWidth:LingoControl.minimumHitArea,minHeight:LingoControl.minimumHitArea).contentShape(Circle())
-                                }.accessibilityLabel("个人设置")
+                                }.accessibilityLabel("设置")
+                                }
                             }
                         }
                 }.tabItem { Label(destination.title,systemImage:destination.symbol) }.tag(destination)
             }
-        }.tint(theme.brandText)
+        }.onChange(of:tab) { old,new in if old == .learn && new != .learn { model.leavePlayer() } }
+            .tint(theme.brandText)
             .toolbarBackground(theme.surface,for:.tabBar)
             .toolbarBackground(.visible,for:.tabBar)
     }
-    private func open(_ item: ContentItem) { model.selectedContentID=item.id;tab = .learn }
+    private func open(_ item: ContentItem) { model.open(item);tab = .learn }
 }
 struct LibraryStatus: View {
     @EnvironmentObject private var model: IOSAppModel
@@ -130,7 +133,15 @@ struct HomeView: View {
     private var filtered: [ContentItem] { model.items.filter { $0.matches(filter) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) } }
     var body: some View {
         ScrollView {
-            LazyVStack(alignment:.leading,spacing:LingoSpacing.sectionVertical) {
+            VStack(alignment:.leading,spacing:LingoSpacing.sectionVertical) {
+                HStack {
+                    Text("Lingoholism").font(.largeTitle.bold())
+                    Spacer()
+                    NavigationLink { IOSSettingsView() } label: {
+                        Image(systemName:"gearshape").font(.title2).frame(minWidth:44,minHeight:44)
+                    }.accessibilityLabel("设置")
+                }
+                TextField("搜索视频与播客",text:$search).textFieldStyle(.roundedBorder)
                 VStack(alignment:.leading,spacing:LingoSpacing.elementGap) {
                     Text("用每一段内容，积累真实进步。").font(.subheadline).foregroundStyle(theme.textSecondary)
                     ContentFilters(filter:$filter)
@@ -154,26 +165,11 @@ struct HomeView: View {
                     }
                 }
                 Text(search.isEmpty ? "我的内容" : "搜索结果").font(.title2.bold())
-                if filtered.isEmpty { EmptyState(title:"暂无内容",detail:"前往 Library 导入媒体，或通过右上角头像设置 R2。") }
+                if filtered.isEmpty { EmptyState(title:"暂无内容",detail:"前往 Library 导入媒体，或通过右上角齿轮设置 R2。") }
                 ForEach(filtered) { item in ContentRow(item:item) { open(item) } }
             }.padding(LingoSpacing.pageHorizontal)
-        }.navigationTitle("Lingoholism")
-            .searchable(text:$search,prompt:"搜索视频与播客")
+        }.navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden,for:.navigationBar)
             .refreshable { await model.refresh() }
-    }
-}
-struct ContentDetail: View {
-    @Environment(\.lingoTheme) private var theme
-    let item: ContentItem
-    var body: some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:LingoSpacing.sectionVertical) {
-                MediaArtwork(item:item).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
-                Text(item.title).font(.title2.bold())
-                ContentMetadata(item:item)
-                if item.lastPlayed != nil { Text("已保存位置：\(item.positionMs/60000):\(String(format:"%02d",(item.positionMs/1000)%60))").foregroundStyle(theme.textSecondary) }
-                EmptyState(title:"内容已就绪",detail:"I1 提供真实资料库与内容路由。视频 / 音频播放器和字幕点词将在 I2 接入，不会为打开详情生成播放记录。",symbol:item.kind == .audio ? "headphones" : "play.rectangle")
-            }.padding(LingoSpacing.pageHorizontal)
-        }.navigationTitle("Learn").navigationBarTitleDisplayMode(.inline)
     }
 }

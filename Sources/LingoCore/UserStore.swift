@@ -157,7 +157,7 @@ public final class UserStore {
         let row=try database.rows("SELECT COUNT(*) AS ratings,COUNT(DISTINCT vocabulary_id) AS words FROM review_events WHERE created_at>=? AND created_at<?",[formatter.string(from:start),formatter.string(from:end)]).first
         return ReviewSummary(ratings:Int(row?["ratings"] ?? "0") ?? 0,words:Int(row?["words"] ?? "0") ?? 0)
     }
-    public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","playback.speed","lookup.pause","transcript.follow","review.reminder"]
+    public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","player.subtitle.en","player.subtitle.zh","playback.speed","cache.media.limit","lookup.pause","transcript.follow","review.reminder"]
     private static let identity = "id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL"
     private static let schema = [
         "CREATE TABLE IF NOT EXISTS local_folders (\(identity), path_hash TEXT NOT NULL UNIQUE, bookmark BLOB NOT NULL)",
