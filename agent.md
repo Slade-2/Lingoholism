@@ -330,3 +330,98 @@
 
 - I3代码、测试和交付记录提交`113840acf3a776a24d13fbf29d1f0aa61ca436eb`（`Complete I3 vocabulary and review experience`）。`main`从`ee6fd60d3316a481b324530ea541c1d5b2cdc791`快进到该SHA并推送成功；当次`ls-remote`与本地main完全一致。之后补入的本段最终收尾说明为文档记录提交。
 - 今日Mac复验104/104；iOS不复跑，按用户授权沿用I3交付时78/78与GUI专项通过结论。Xcode27.1的iOS26.5 runtime不可用及本次未执行复跑已在Docs中说明。四字幕偏好当前值无法只读核对，差异原因不明，未改模拟器数据。
+
+## 2026-10-23 · Mac 播放页布局开发前环境中止
+
+- 先读 agent、Mac 播放/字幕查词/设置、LingoCore 数据库、iOS 笔记、测试与构建脚本；本地 main=`302c3a932270c93e7afd5601130fd9b9fba78177`，工作区初始干净，从 main 新建 `codex/mac-player-layout`，HEAD 未变。没有提交、推送、合并或 PR。
+- 两次只读环境检查：Xcode27.1 无任何 Simulator runtime，指定 iPhone17Pro / `9CF40240-90B0-47FF-8A9A-AF778E8DB823` 位于 iOS26.5 unavailable 分组；再取容器返回 Shutdown / SimError405。第二次 bundle 参数误写为 com.lingoholism.ios，不能据此判断实际安装数据；第一次清单已独立确认 runtime 缺失，未发第三次重试。
+- 按用户环境预算闸停止，功能开发未开始；十条需求逐项状态见 Docs/Mac-Player-Layout-Delivery.md，进度见 Docs/Mac-Player-Layout-Task.md。仅创建分支、任务与中止记录，所有源码/测试/用户库未改，笔记未删除。
+- 本轮测试执行 Mac0/iOS0，历史基线104/78未重跑；测试增删均0，未做 Release/iOS clean build、覆盖安装或8表审计，现有App未替换。不下载runtime、不轮询、不重置/卸载、不碰 /Applications 旧App 与 R2-Tools。待环境恢复后继续，未宣称功能交付或全绿。
+
+
+## 2026-10-23 · Mac 播放页布局改版（路径B开发交付）
+
+- 用户授权先开发、iOS上机验证合并前补齐；在codex/mac-player-layout / HEAD302c3a9续做，无runtime再检查/恢复、无提交/推送/合并/PR。先读agent及现状，基线swift test104/104全绿。
+- Mac视频/音频统一主区+右栏+横贯底部工具栏，删除视频下方重复字幕与影院布局切换；右栏默认1/3、1/4–1/2拖动，mac.transcript.fraction持久化。保留词汇标签、控件原有播放绑定和视频叠层。英文15pt semibold、中文12pt次色分块，保留跟随/当前句/句跳。
+- MacSubtitleMode单按钮双语→只英→只中→关闭，mac.subtitle.mode持久化；设置页以同一循环按钮替换两路默认Toggle；默认双语，旧Mac两键不再读取，保留原值，iOS四偏好键/两组UI和加载保存全不改。全屏同窗口状态共享，S快捷键循环。
+- 两端笔记UI/入口全删，删除iOS NotesView与Mac NotesPanel/旧骨架入口/QA CRUD；核心Note与CRUD/notes属性删，原事务DROP notes升schema5，不再建notes表/索引。其余播放/学习时长、查词会话、SRS、统计、词典逻辑未变，无新颜色或深色模式。
+- 右栏NSTextView显式TextKit1支持逐词点击原查词/悬浮链与英中拖选复制、AX逐词动作；拖动不查词不句跳，选字停跟随。初版TextKit2无layoutManager由测试定位修正；CGFloat类型歧义修正；复制测试改用原生writablePasteboardTypes后精确文本断言通过。1pt原生drag复现误查词红，修为任意dragged即选字，再全量与重建。
+- Mac最终113/113=MacLookup21+Core92（原104+迁移2+偏好3+文本交互4）。两个原混合笔记测试改名且仅去笔记操作/5处断言，进度/时长断言全保留，整项删除0；schema检查去notes、加精确8表及字段，旧schema3书签迁移终版本4→5。迁移冻结schema4给9表写数据，升级后8表逐行/剩余schema索引SQL/二进制书签hex全同、notes不可查询、完整性ok、重复打开幂等。失败/最终日志均留build/QA/MacPlayerLayout。
+- 固定身份0EEE41C8B2328176C2A3AE2A1E805F97BD274857 Release clean build最终通过，strict/deep再验通过；正常quit旧项目App后整体替换build/Lingoholism.app。审计清本轮和归属明确旧iOS中间bundle，QA历史保留，build/.build扫描QA以外仅此正式App。不启动新App验GUI、不手改真实库、不碰/Applications旧App或R2-Tools。
+- iOS generic/platform=iOS、arm64、CODE_SIGNING_ALLOWED=NO clean build成功（minos17/SDK27.1），产物无测试插件、已留hash审计后删副本；不把未签名编译当安装验证。iOS hosted原78+新增迁移2预计80尚未编译/执行；同一17Pro覆盖安装审计与真实iOS库9→8迁移实测列合并前欠账，四字幕偏好需同期复核。
+- Docs/Mac-Player-Layout-Delivery.md逐条对应10项、测试增减/真实与合成验证/欠账/错误齐全，Task同步。GUI由用户验收；旧「Mac主控制行GUI未验（F3-6）」由本轮新布局验收一并覆盖，未宣称单独通过。系统contactsd诊断基线/最终均有而测试全绿，未改系统服务；git diff --check通过。
+
+
+## 2026-10-23 · Mac播放页布局修复轮1（F1–F6）
+
+- 先读agent、播放页/外壳/入口/自动化；继续codex/mac-player-layout / HEAD302c3a9，无提交/推送/合并/PR。Mac本轮基线113/113，保留前轮未提交改动；对40个iOS/核心源码及iOS测试文件记录hash，修复后全部不变，不动本轮iOS代码。
+- F1将工具栏放进左播放器列，右栏与分隔线全高，两页面共用。F2列表去播放器语言条件固定双语，播放器四态键不变，设置与按钮tooltip/AX说明仅控制播放器当前句。
+- F3根因是默认local DragGesture附在移动分隔线上，布局改变后局部位移反过来变化；原总宽度并不必随分栏改变、原来也只在松手落盘，不能把猜测说成实时写库。改稳定player-split坐标、冻结宽度/初始fraction/指针X，绝对位移公式夹取1/4–1/2；局部预览、松手同式保存一次后清状态，离页取消。新增完整31点单调/正反精确相等/区间位置、按下偏移/往返/无中途写库/松手精确重开测试，实际日志提取JSON；不冒充真实拖动手感通过。
+- F4外壳导航212/64pt展开/图标折叠，全部页面共用；每项help显示名称，保留hover/选中/focus-visible/AX。切换在全局顶部工具栏最左sidebar.left按钮；UserDefaults mac.sidebar.collapsed持久化，隔离suite测切换/所有route/重建恢复。F6用Bundle中同正式图标Lingoholism.icns，展开名称不改、收起仅图标；QA fallback只读仓库原资源，测试字节一致/NSImage可读，正式打包图标hash同源。
+- F5页面task/重试统一AppModel.enterPlayer，等真实AVPlayerItem ready才play，保存进度由原load恢复；失败/取消/离页/换媒体不启动，手动版本与查词暂停优先；原句请求仍playSentence并保留边界。openContent移回AppModel清过期原句请求，replay随后设置原句。原核心/查词会话/时长口径不改。
+- 自动播放首版AsyncPublisher桥接丢就绪事件导致测试超时，改KVO+bufferingNewest(1) AsyncStream并defer解除观察；纯计算遇主actor隔离改nonisolated。补已有词卡打开测试，两个路由均红后补lookup/手动版本保护。失败日志全留，不删断言。
+- 最终Mac122/122=MacLookup30+Core92，原113完整保留，新5项布局/拖动/侧栏/图标+4项自动播放，删除0。自动播放用真实AVPlayer/隔离静音PCM测试两种路由3000ms续播、查词暂停恢复/不越过词卡、缺书签与坏媒体停错、取消/离页不启动、4000–4400ms原句到点停；不冒充真实视频解码/R2或GUI验收。
+- 正常quit项目旧构建后，Tools/build_app.sh Release固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857 clean build及签名证书校验通过，最终strict/deep再验成功；build/.build扫描QA外仅build/Lingoholism.app，QA历史保留，未启动新正式App验GUI。不碰/Applications旧App/R2-Tools，无iOS构建、模拟器检查恢复或下载。
+- Docs/Mac-Player-Layout-Delivery.md追加“修复轮1”逐条F1–F6、根因与序列证据/测试增量/验证界限/欠账；Task同步。证据build/QA/MacPlayerLayout/Fix1，git diff --check通过。真实GUI尤其拖动待用户终验；iOS hosted预计80、同一模拟器覆盖安装/真实库8表迁移与字幕偏好仍合并前必补，未宣称新通过。
+
+
+## 2026-10-23 · Mac播放页布局修复轮2（G1–G5）
+
+- 先读agent与播放/外壳/查词/凭据/构建代码，继续codex/mac-player-layout / HEAD302c3a9；保留前轮全部未提交改动，无提交/推送/合并/PR。本轮Mac基线122/122，不动Core与iOS源码/测试；本轮18个iOS文件hash及Fix1开始40个Core/iOS文件hash均完全相同。
+- G1共用工具栏改46pt内容、含边距约62pt：mini进度/小字时间+单行28pt播放、句导航、原速率菜单、紧凑四态字幕、音量popover、右侧全屏，仍只在播放器列；沿用token。G2折叠态分隔线在64pt既有toolbar高度后开始，避免ignoresSafeArea将全高边界画进红绿灯区域；展开状态不变。
+- G3播放器词按钮禁focus effect、去叠层选中/hover蓝底蓝字，词卡/焦点/lookup会话保留。完整TranscriptView宿主真实hitTest+合成原生鼠标事件复现：开始选字following=false插入回当前句按钮，标题增高13pt，正文在手势中下移；局部y9→-4让松手选区16→0。标题始终32pt修正；ScrollView/LazyVStack与行背景句跳统一，原生文本首击可选、禁止拖窗口。先前怀疑List截获来自错误hitTest坐标，纠正后命中原生文本，不能当作根因。最终英/中16/7字符选择与独立pasteboard精确文本通过，真实鼠标/Cmd+C仍待用户终验。
+- G4在播相邻下一句0.25秒easeInOut滚到居中，高亮同曲线时长；首次/切媒体/长跳/暂停直接定位，nil字幕间隙保留前索引，手动滚轮/选字暂停跟随、回当前句恢复。策略测试通过；不宣称实际连续滚动无闪烁已GUI验证。
+- G5真实元数据证实R2两密钥与DeepSeek同存com.slade2.lingoholism.mac.v1/service-keys一条JSON；前后15trusted apps/10历史cdhash分区不变。自签固定证书无TeamID，partition仍按CDHash，重编会变；固定DR不能独自解决。新增固定代码XPC服务（sandbox/hardened、无网络），双向绑定精确ID+固定leaf证书，只读写原条目、保留ACL/不重建/不转存密钥；Mac全部凭据入口走服务，Core/iOS不动。服务按自身源码/Info/entitlements/编译器版本缓存并每次验签，UI重编身份保持；服务自身/工具链变更可能再授权，如实保留限制。
+- G5初版XPC无授权-25308，显式授权调用也-25308，未取得始终允许证据；用户回复“暂时无法操作”后停止全部授权请求。补JoinExistingSession到App登录audit session。最初仅kSecUseAuthenticationUIFail的旧主App查询延迟约35秒返回0与三个存在布尔，但文件Keychain shim不能靠该flag证明严格禁止UI，未计作验收通过；补SecKeychainSetUserInteractionAllowed(false)并检查返回值，服务读写锁串行，只有设置页显式按钮临时允许交互后恢复。最终正式A与不同构建B严格禁止UI查询均-25293，legacy-direct也-25293，存在性输出null未知，密钥未打印/落盘。因此G5仅代码接入和身份稳定已验，用户授权/静默成功/重启跨构建成功仍未完成，绝不宣称五项全过。
+- A版本1 App CDHash9bfd03dbedd894ec9c96637e52d90b3fa771a16d；B版本2另编CDHash6a9b11e193cf8e4cc3bca19649a78ecbc93a6656，服务均6c1e342d5c56a396f9d6686d78a449d23edbbfbb且SHA256全同。真实XPC往返/实际Keychain失败状态与身份检查有日志；B中间App已删，仅留build/Lingoholism.app正式A。不触碰/Applications旧App或R2-Tools，不修改用户DB或进行网络凭据测试。
+- 最终Mac126/126=MacLookup34+Core92，新增PlayerFix2Tests4项：紧凑尺寸、跟随策略、完整宿主选字/原生文本导出、签名requirement绑定；删除0/原122断言完整。开发中托管坐标/标题变化红灯及Swift类型错误均修正，失败日志保留。一次未修改Core渐进加载用例在AVAsset释放时系统线程互等，sample留证、停止后一次全量重跑126通过；补严格UI开关后精确最终代码再全量126通过，未改原测试。contactsd系统诊断未干预。
+- Tools/build_app.sh Release最终clean build固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857签名成功，内外strict/deep及证书指纹成功；版本2交叉build成功后删除其App，build/.build的QA以外仅正式App一份。证据build/QA/MacPlayerLayout/Fix2，Delivery追加修复轮2逐条位置/根因/真实与合成证据/增量/G5未过，Task同步，git diff --check通过。
+- G1–G4真实GUI尤其G3拖选/Cmd+C、蓝框、红绿灯与滚动留用户终验；旧Mac主控制行GUI未验（F3-6）随新布局验收。iOS hosted预计80、同模拟器覆盖安装审计/真实iOS库9→8迁移/四字幕偏好仍合并前必须补齐。本轮未检查恢复runtime、未下载或运行iOS。本分支未提交，停下等用户验收及明确收尾指令。
+
+
+## 2026-10-23 · Mac播放页布局修复轮3（H1–H5）
+
+- 先读agent和现状，仍codex/mac-player-layout / HEAD302c3a9，全部前轮改动保留未提交；禁止提交/推送/合并/PR，本轮未做上述操作。40个Core/iOS源码及测试hash前后完全相同，无iOS构建/模拟器检查恢复或下载。
+- H1共用WordPopover关闭X加focusEffectDisabled，保留focusable/打开时焦点及关闭lookup行为；蓝框根因是task主动聚焦后系统focus effect。H3实际64pt折叠宽度改70pt，恢复全高1pt竖线、删除G2顶部透明区；边界x70、内容x71，红绿灯由系统管理，真实间距观感未GUI终验。
+- H2删除设置页钥匙串区块/授权按钮和命令行允许UI入口。MacKeychainStore正常load先严格静默，授权相关错误才由共享锁保护的MacKeychainReadSession进行一次系统UI读取，每次启动最多一次、取消不重复、后续可读仅静默；QA构建禁真实授权。原稳定签名XPC源码/Info/entitlements未动、hash保持，不改原条目ACL或转存密钥。错误文案不再指向设置入口。
+- H4在视频/音频共用左列标题前加chevron.backward返回；AppModel.openContent从非播放页进入时记录来源，播放页内换媒体不覆盖；返回关闭lookup不恢复、取消原句/暂停后回原route，沿用既有页面状态规则。H5删共用工具栏音量按钮/popover/滑杆和状态，Mac不再写volume/isMuted，AVPlayer默认1/不静音跟随系统音量。
+- Mac基线126/126、最终130/130=MacLookup38+Core92，新增PlayerFix3Tests4项覆盖一次授权判定、静默成功/不存在/服务失败与授权后静默、4来源×两播放器返回、70pt与默认音量；删除0，原126断言未削弱。所有测试本轮直接全绿，未改Core/iOS测试。
+- Release第一次因本项目旧App运行被构建脚本保护退出，按精确项目App路径正常quit后clean build成功；固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857签名/证书校验和strict/deep成功。正式仅build/Lingoholism.app，不碰/Applications旧App/R2-Tools。
+- H2本轮唯一初查严格禁止UI即返回0，三个字段均存在；没有触发任何允许UI调用，无法确认用户何时已授权。新诊断进程与不同版本号B重编再查均0/三字段存在，不能沿用旧-25293作为当前状态。A/B App CDHash分别5b9586c168b4840a8a903f880bab765e17ae9f3a、cda199aaa675abe5ef76c49522e9975fec3e030c；服务CDHash均6c1e342d5c56a396f9d6686d78a449d23edbbfbb且二进制SHA256与Fix2完全相同，双向签名约束未改。B验后删除，只保留A。日志仅状态/存在布尔无密钥。首次真实系统弹窗未触发，未撤销已有授权造测试；正常GUI重启全过程仍未验，诊断新进程不冒充GUI。
+- Docs/Mac-Player-Layout-Delivery追加修复轮3逐项H1–H5/根因/计数/真实与合成/限制，Task同步，证据build/QA/MacPlayerLayout/Fix3，git diff --check通过。真实蓝框/返回/红绿灯/系统音量手感由用户终验；旧F3-6随新布局验收，iOS hosted预计80、覆盖安装/真实库8表迁移与四字幕偏好仍合并前必补。未提交，停下等验收与明确收尾指令。
+
+
+## 2026-10-23 · Mac播放页布局修复轮4（J1/J2）
+
+- 先读agent、Mac字幕/列表与Core时钟/合并链，仍codex/mac-player-layout / HEAD302c3a9；仅处理J1/J2，全部前轮改动保留未提交，无提交/推送/合并/PR。接受用户真实SRT各669条/逐条毫秒完全一致，不向文件偏移排查、未读改真实字幕文件。
+- J1新增Mac PlayerPresentation.swift，现有200ms时钟position计算句内fraction，原surfaceSubtle作未填/非当前底色、brandSoft作浅蓝填充、原圆角；CoreAnimation线性插值到句末，remaining=(end-position)/rate，每次时钟校正。暂停/缓冲删除动画固定，seek重算，下一句从0；不增Timer/displayLink。列表本体不观察高频时钟，原G4 0.25秒easeInOut滚动/手动停止跟随不改，只有背景图层观察；layout仅尺寸改变重画，origin随滚动改变不重启动填充，hitTest nil保留拖选/查词/句跳。
+- J2根因在Mac SubtitleOverlay：英文用clock.cueIndex、中文却用clock.position另查chineseCues，Core tick/seek分别先写position后写cueIndex，刷新交接可组合旧英/新中。新PlayerSubtitleFrame从同一position只判一次合并BilingualCue，整对english/chinese与英文查词cue都来自同一记录，字幕间隙一起为空；不再读cueIndex或独立中文时间线。纯中文fallback保留，全屏/音频共用，Core/iOS均不动。
+- 新4项回归覆盖fraction边界/倒退seek、原生CALayer线性from/to/duration与暂停/下一句、669对齐600ms短句+40ms间隙3345边界及1241ms逐毫秒扫、纯中文/间隙/NaN。故意保持旧cueIndex，新位置下旧读法确定EN505/中506，新读法同条。夹具505始1128.600、506始1129.240是合成时间，不冒充用户真实字幕时间/视频验收。
+- 开发测试直接构造PlaybackClock因internal init编译红，改公开Coordinator.clock+freezeClockForPreview，不扩Core接口。边界回归35处红定位Double秒转毫秒Int截断，Mac呈现层round最近毫秒修正，未削弱断言或改进度/时长口径，失败日志保留。最终Mac134/134=MacLookup42+Core92（基线130完整保留，新增4、删除0）；原查词/播放/选择复制/G4测试全绿。contactsd系统日志不干预。
+- 最终Tools/build_app.sh Release clean build通过，固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857签名/证书校验及strict/deep成功；最终build/.build QA外仅build/Lingoholism.app。40个Core/iOS文件hash与本轮开始全同，无iOS构建测试/runtime恢复或下载，不触碰/Applications旧App与R2-Tools，不改钥匙串或重复授权。
+- Docs/Mac-Player-Layout-Delivery追加修复轮4逐项位置/根因/增量/真实与合成界限，Task同步，证据build/QA/MacPlayerLayout/Fix4，git diff --check通过。真实J1填充与滚动、J2用户短句视频仍GUI终验；旧F3-6随新布局验收，iOS hosted预计80/覆盖安装审计/真实库8表迁移/四字幕偏好仍合并前欠账。所有改动未提交，停下等待用户验收和明确收尾指令。
+
+
+## 2026-10-23 · Mac播放页改版测试轮
+
+- 保持 `codex/mac-player-layout` / HEAD=`302c3a9`，只扩展测试：J2对669条夹具补齐起止±1ms及全程42817个10ms采样；自动播放视频改为12秒H.264夹具、音频为12秒PCM WAV。没有改产品代码。
+- Mac全量最终134/134=MacLookup42+Core92；无失败/重跑才通过flaky。独立迁移2/2、J2密采样与真实媒体自动播放单项通过。过程首版视频夹具测试编译错误是把CVPixelBuffer append写在AVAssetWriterInput而非PixelBufferAdaptor上，修正测试代码后通过；contactsd.persistence系统XPC 4097日志存在但测试通过，未干预系统服务。
+- 对正式Release执行禁止UI的固定XPC诊断，输出status0且R2Access/R2Secret/DeepSeek三项均present；`authenticationUI=forbidden`，未触发授权UI。固定证书Release clean build/strict-deep通过；QA外仅`build/Lingoholism.app`。
+- T2仅多窗口完整页面工具栏几何、查词关闭X焦点环/词面蓝框的自动视图断言缺证据，报告标为不通过（验证缺口，未复现产品故障），给出补证步骤与怀疑视图层；真实GUI手感单列待验。
+- iOS只按要求尝试一次iPhone17Pro/iOS26.5 hosted测试；simctl无runtime，xcodebuild停在包图解析约30秒无构建/测试输出，Ctrl-C停止后立即停下；该日志没有可核实退出码。没有重试、安装runtime、改模拟器、覆盖安装或真实迁移。Delivery追加逐项表与GUI清单。
+- 首次正常退出App的AppleScript bundle id漏了`.v1`并返回-1728，按Info.plist核对后使用正确id正常退出；Release构建成功。`git diff --check`通过；main仍302c3a9，无暂存、提交、推送、合并或PR。
+
+## 2026-10-23 · iOS欠账清理（Mac播放页改版）
+
+- 今后iOS测试模拟器固定使用名称 `Lingoholism测试机`（`simctl`实际输出无空格；用户称「Lingoholism 测试机」）+ UDID `93894C3F-DEED-488C-85E9-5602C99ED787`，iOS 26.5。按名称发现状态Booted；不再使用旧iPhone 17 Pro UDID `9CF40240-90B0-47FF-8A9A-AF778E8DB823`。
+- D1在专用机运行 `LingoholismiOSTests` 80/80、0失败、0跳过、0预期失败，无重跑；结果与原始日志在 `build/QA/iOSDebt/`。
+- D2以302c3a9旧构建和I3隔离GUI-Review的schema4数据库/媒体副本做覆盖安装；当前分支App正常启动并打开音频/双语字幕，首页显示媒体和4词。schema4九表到schema5八表，notes消失，其他表逐行/结构哈希及关联媒体哈希相同，完整性检查ok。
+- D3另用独立SQLite副本加一条合法UUID notes样例，在模拟器旧版→当前版实际启动迁移；notes表/行消失，其他八表与三个媒体文件逐项保留，`integrity_check=ok`。仅操作专用模拟器和 `build/QA` 测试副本，未动Mac正式库、实体设备库或I3源夹具。
+- D4初始读取时App Support用户库和偏好plist均不存在，四项字幕键缺失；XCTest临时库不代表正式App。之后D2/D3装入的I3 QA夹具四键均为true，已与初始状态分开记录，没有单独切换偏好。I2原始恢复快照四键全true、底部中文AX选中，与较早收尾摘要false互相矛盾；原因证据不足，D4仍阻塞，合并前iOS门槛未清。详见 `Docs/Mac-Player-Layout-Delivery.md`「iOS 欠账清理」。
+
+## 2026-10-23 · Mac播放页改版收尾
+
+- 按用户明确授权执行收尾；用户于2026-10-23完成Mac GUI终验并确认通过。旧遗留项「Mac主控制行GUI未验（F3-6）」由新布局验收一并覆盖，不称为单独验证。
+- D4依用户决定结案：专用机写测试夹具前无持久用户库、四个字幕偏好键缺失；I2原始快照四键全true；「底部中文=false」仅在旧文字记录中，缺少可复现原始产物，不再阻塞。D1–D3既有实测均通过，iOS合并门已清。
+- 详细结案说明见 `Docs/Mac-Player-Layout-Delivery.md`「收尾」。提交前Mac全量为134/134（MacLookup42+LingoCore92）；本体改动提交为 `49cf79f`。
+- 仅追加报告和本协作记录；没有修改功能/产品代码，没有暂存或提交、推送、合并、PR。最终仍在 `codex/mac-player-layout`，HEAD 与 main 均为 `302c3a932270c93e7afd5601130fd9b9fba78177`；此前工作继续未提交。`git diff --check`通过；QA产物在 `build/QA/iOSDebt/`。
