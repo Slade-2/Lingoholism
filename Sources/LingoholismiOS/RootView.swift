@@ -26,15 +26,8 @@ struct IOSRootView: View {
                         case .learn:
                             if let item=model.selectedContent ?? model.recent { IOSPlayerPage(item:item).id(item.id) }
                             else { LibraryView(open:open) }
-                        case .vocabulary: VocabularyEntryView()
-                        case .review:
-                            ScrollView {
-                                VStack(alignment:.leading,spacing:LingoSpacing.cardGap) {
-                                    Text("到期待复习：\(model.due)").font(.title2.bold())
-                                    EmptyState(title:"复习入口已就绪",detail:"四档 Again / Hard / Good / Easy 复习将在 I3 接入。当前数量来自本机用户库。",symbol:"checkmark.square")
-                                    Button("前往词汇本") { tab = .vocabulary }.buttonStyle(LingoButtonStyle(primary:true))
-                                }.padding(LingoSpacing.pageHorizontal)
-                            }.navigationTitle("复习")
+                        case .vocabulary: IOSVocabularyView(review:{ tab = .review },replay:replay)
+                        case .review: IOSReviewView(session:model.review,vocabulary:{ tab = .vocabulary },learn:{ tab = .library },replay:replay)
                         }
                         }
                     }.frame(maxWidth:.infinity,maxHeight:.infinity).background(theme.canvas).foregroundStyle(theme.textPrimary)
@@ -48,14 +41,16 @@ struct IOSRootView: View {
                                 }
                             }
                         }
-                }.tabItem { Label(destination.title,systemImage:destination.symbol) }.tag(destination)
+                }.tabItem { Label(destination.title,systemImage:destination.symbol) }.badge(destination == .review ? model.due : 0).tag(destination)
             }
         }.onChange(of:tab) { old,new in if old == .learn && new != .learn { model.leavePlayer() } }
+            .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()) { _ in model.refreshVocabulary() }
             .tint(theme.brandText)
             .toolbarBackground(theme.surface,for:.tabBar)
             .toolbarBackground(.visible,for:.tabBar)
     }
     private func open(_ item: ContentItem) { model.open(item);tab = .learn }
+    private func replay(_ word: VocabularyRecord) { Task { if await model.replay(word) { tab = .learn } } }
 }
 struct LibraryStatus: View {
     @EnvironmentObject private var model: IOSAppModel
@@ -150,7 +145,7 @@ struct HomeView: View {
                     Image(systemName:"flame").font(.title).foregroundStyle(theme.brandText)
                     VStack(alignment:.leading) {
                         Text("连续学习 \(model.statistics.streak) 天").font(.headline)
-                        Text("本周 \(Int(model.statistics.weekSeconds/60)) 分钟 · 已收录 \(model.words) 词").font(.subheadline).foregroundStyle(theme.textSecondary)
+                        Text("今日 \(Int(model.statistics.todaySeconds/60)) 分钟 · 本周 \(Int(model.statistics.weekSeconds/60)) 分钟 · 已收录 \(model.words) 词").font(.subheadline).foregroundStyle(theme.textSecondary)
                     }
                 }.lingoCard()
                 LibraryStatus()

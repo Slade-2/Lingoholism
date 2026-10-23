@@ -122,8 +122,7 @@ enum Route: String, CaseIterable, Identifiable {
         catch { vocabularyError="词条未删除，请重试。" }
     }
     func canReplay(_ word: VocabularyRecord) -> Bool {
-        guard let id=word.mediaID,let start=word.startMs,let end=word.endMs,end>start else { return false }
-        return mediaItems.contains { $0.id == id && !$0.missing }
+        VocabularyPlaybackSource(word:word,items:mediaItems) != nil
     }
     func replay(_ word: VocabularyRecord) {
         guard canReplay(word),let item=mediaItems.first(where:{$0.id == word.mediaID}) else { replayError="原媒体已移除或无法定位，请在资料库重新定位。";return }

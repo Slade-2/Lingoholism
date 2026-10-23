@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 import LingoCore
 
-@MainActor private final class WordSpeech: ObservableObject {
+@MainActor final class WordSpeech: ObservableObject {
     let synthesizer=AVSpeechSynthesizer()
     func speak(_ word: String) {
         synthesizer.stopSpeaking(at:.immediate)

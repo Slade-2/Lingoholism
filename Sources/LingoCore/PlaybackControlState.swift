@@ -11,7 +11,7 @@ import Foundation
     public init(coordinator: PlaybackCoordinator) {
         self.coordinator=coordinator
         coordinator.clock.$position.sink { [weak self] in self?.position=$0 }.store(in:&observations)
-        coordinator.$rate.sink { [weak self] in self?.rateText=String(format:"%.2gx",$0) }.store(in:&observations)
+        coordinator.$rate.sink { [weak self] in self?.rateText=String(format:"%.3gx",$0) }.store(in:&observations)
     }
     // Every slider value commits to the existing coordinator. A missing/cancelled
     // editing-end callback cannot leave presentation latched to a stale drag target.

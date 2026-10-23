@@ -49,7 +49,7 @@ struct IOSSettingsView: View {
                 Picker("默认速度",selection:$model.speed) {
                     ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag($0) }
                 }.id("playback.speed")
-            } header: { Text("播放偏好") } footer: { Text("偏好已持久保存。默认暂停查词，关闭时恢复打开前状态，手动播放操作优先。") }
+            } header: { Text("播放偏好") } footer: { Text("英文/中文字幕与底部列表开关一致；播放器CC两语言独立保存。默认速度即时应用于当前播放器，并用于新打开的媒体。查词关闭后恢复打开前状态，手动播放操作优先。") }
             .listRowBackground(theme.surface)
             Section {
                 LabeledContent("媒体缓存占用",value:ByteCountFormatter.string(fromByteCount:model.cacheBytes,countStyle:.file))
@@ -63,7 +63,7 @@ struct IOSSettingsView: View {
             } header: { Text("R2 媒体自动缓存") } footer: { Text("播放时自动缓存，完整缓存可离线播放。超限按最久未播放淘汰；正在播放的媒体保留。索引、字幕和封面单独缓存，不计入此容量。") }
             .listRowBackground(theme.surface)
             Section {
-                LabeledContent("Lingoholism",value:"iOS v1 · I2")
+                NavigationLink("关于 Lingoholism") { IOSAboutView() }
                 Text(model.dictionaryVersion)
                 Button("ECDICT · MIT License") { license=true }.frame(minHeight:LingoControl.minimumHitArea)
             }.listRowBackground(theme.surface)

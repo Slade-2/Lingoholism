@@ -70,6 +70,8 @@ import Combine
         coordinator.rate=1
         XCTAssertEqual(state.rateText,"1x");XCTAssertEqual(state.rateAccessibilityLabel,"播放速度 1x")
         XCTAssertEqual(Array(text.suffix(2)),["1.5x","1x"])
+        coordinator.rate=1.25
+        XCTAssertEqual(state.rateText,"1.25x");XCTAssertEqual(state.rateAccessibilityLabel,"播放速度 1.25x")
         observation.cancel()
     }
 

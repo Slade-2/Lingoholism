@@ -35,8 +35,13 @@ public final class SQLiteDatabase {
             guard status == SQLITE_ROW else { throw failure() }
             var row: [String: String] = [:]
             for i in 0..<sqlite3_column_count(statement) {
-                if let value = sqlite3_column_text(statement, i), let name = sqlite3_column_name(statement, i) {
-                    row[String(cString: name)] = String(cString: value)
+                guard let name=sqlite3_column_name(statement,i) else { continue }
+                // Read the type before any coercion: REAL-to-text formatting differs
+                // across OS versions and can lose a bit of the stored IEEE value.
+                if sqlite3_column_type(statement,i) == SQLITE_FLOAT {
+                    row[String(cString:name)]=String(sqlite3_column_double(statement,i))
+                } else if let value=sqlite3_column_text(statement,i) {
+                    row[String(cString:name)]=String(cString:value)
                 }
             }
             result.append(row)

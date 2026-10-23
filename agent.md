@@ -298,3 +298,30 @@
 - 用户明确允许/.swiftpm/xcode/加入.gitignore并保留本地生成workspace，该变更随I2提交。用户已真机验收I2首版与修复轮1–4。本段将重跑确切工作区Mac101/iOS69，再提交全部I2并快进main、推送核对；I3另起codex/i3-vocabulary，I3改动不得提交。
 
 - 本段实际重跑Mac101/101（14+87）与iOS69/69全绿，未削弱断言，证据build/QA/I3/I2-closeout/。收尾提交覆盖I2首版、修复1–4及V4命中；生成workspace保留本地且忽略。
+
+
+## 2026-10-22 · I2已授权收尾 / I3词汇与复习
+
+- I2精确工作区重跑Mac101/iOS69全绿后，按用户明确授权提交全部首版/修复1–4及V4命中，ee6fd60d3316a481b324530ea541c1d5b2cdc791。提交后工作区干净，main快进、推送成功，ls-remote核对同SHA；/.swiftpm/xcode/按追加授权忽略且保留本地。从该main新建codex/i3-vocabulary；本段I3不提交/推送/合并/PR。
+- 读Handoff/状态矩阵、词汇/复习概念图、Mac和核心现状；新增iOS词汇列表搜索/全部到期星标来源筛选、详情/发音/保存语境与AI缓存解释、ECDICT手动幂等添加、确认删除、原句定位回放。缺来源不补造。新页按规格/现有token，不宣称Spec-only有像素稿；无示例素材打入产品。
+- Mac ReviewSession队列生命周期下沉LingoCore.ReviewSessionState，Mac薄适配、iOS持同一状态。到期排序/揭示后评分/事务成功后出队/删除当前卡/跨Tab/换日规则同Mac。共享VocabularyPlaybackSource和playSentence；iOS四档2×2与真实间隔、完成数量/用时、徽标/空态，首页今天/本周/streak与继续学习来自核心。Settings关于页读真实Bundle/词典manifest与MIT署名，播客沿用Library类型+搜索。
+- 原生Mac/iOS同一固定UUID/日期/历史/UTC日历种子对照先发现REAL转文本损失1bit，iOS新增完整状态与精确bitPattern断言两处红。核心读取层先看类型、REAL读double再Swift格式化，不改SRS公式/容差/用户数据；最终两平台JSON（队列、四档到期/间隔/ease/重复与失误）完全相等，统计写入隔离SQLite后读取并手算周600秒/今日240秒/streak5一致。
+- 默认速度链检查发现iOS只存偏好、Mac会即时更新已有播放器；新增iOS测试旧0.5≠1.25红后补模型setter同一coordinator更新。旧%.2g把1.25x显示1.2x，扩展既有速率/无障碍断言2处红后改%.3g；不改实际速率、播放意图或核心时钟。GUI实际已加载播放器改1.25/回页即时文案/终止重开/新开媒体均通过。
+- 初期@State合并声明宏错误、QA Element.lastMatch类型误用修正。两次SpringBoard Busy/preflight后按预算停下报告；用户明确“现在应该可以测试了”后才恢复。未下载runtime/GB文件或重置、erase、卸载。正常boot一次用于测试后Shutdown设备，不轮询救环境。
+- 首轮GUI隔离入口因生成工程未定义DEBUG而失效，实际打开原库；未成功评分/添加/删除/播放，但设置把英文true改false。立即报告；OSLog核对旧值，通过真实GUI恢复true，原库词汇仍1、复习事件0、四字幕true；不直接写SQL、伪造updated_at或说全程原库未动。修iOS Debug宏、操作前4词门槛；后续专项/常规导航均独立QA/临时目录，hosted也不启动实际服务。服务Keychain未由工具直接读清；普通App正常启动依既有路径读取自身凭据。
+- 5个专项GUI用例分别成功：四档复习/揭示/2×2/原句回放后返回/完成4词17秒；词汇星标、搜索、来源、手动添加/确认删除、详情回放；Settings/关于/Podcasts筛选搜索/CC与底部独立；无到期与真实播放后Home继续；到期过滤/点朗读/1.25x默认全链。使用真实AVPlayer+仅QA的PCM/SRT，非真实R2/真机。失败AX查询、Form未滚入、音频Menu的Button类型及Back命中据实记录；ran匹配hard的transmitted、Home三个分区重复本为正常，未改产品来凑错误断言。
+- 最终Mac104/104=14+90（原101+3），iOS78/78=原69+3共享+6模型，既有速率测试加1.25精度断言；常规GUI2/2保留目标、更新真实入口并隔离运行。Mac正式脚本Release固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857与strict/deep通过，唯一build/Lingoholism.app。最终普通iOS clean build/验签后覆盖同一17Pro，无插件、二进制hash同、九表摘要完全相同，容器UUID变化；隔离修复后后续测试期间原库九表也未变。
+- Docs/I3-Delivery/Task与证据build/QA/I3齐备，临时GUI脚本归档后常规测试源恢复2方法。git diff --check通过，未动/Applications旧App/R2-Tools，I3全部未提交。真机终验、Mac句按钮GUI、无字幕句按钮GUI、最低iOS17实机仍未验；AI新详情真实联网/声音听感等也未冒充已验。完成后停止等用户指令。
+
+## 2026-10-23 · I3 收尾尝试因模拟器环境中止
+
+- 用户确认2026-10-23模拟器验收通过。本次对确切工作区重跑Mac `swift test`：MacLookup14 + LingoCore90，104/104全绿，日志build/QA/I3/i3-closeout-mac-tests.log。
+- 按指定UDID重跑iOS全量测试，xcodebuild仅创建结果包、约半分钟没有构建/测试输出后停止，退出码130；日志build/QA/I3/i3-closeout-ios-tests.log。当前Xcode27.1报告iOS26.5 runtime profile unavailable，指定UDID设备目录不存在，simctl取容器报Shutdown。按环境预算停止，无runtime下载/设备重置或擦除；iOS78项没有可报告的本轮结果。
+- 同一不可用容器导致四项字幕偏好当前值无法只读取得。历史恢复审计四项均true，I2修复轮4记录底部中文false；本轮未改数据库，差异及成因均无法确认，未用历史值代替当前值。
+- 因Mac+iOS全量绿及偏好核对前置未完成，未提交、合并、推送或建PR；I3继续留在codex/i3-vocabulary。I3-Delivery追加了阻塞结果与证据路径。未验项保留原记录。
+
+## 2026-10-23 · 用户授权I3直接收尾
+
+- 用户取消iOS复跑，明确采用I3交付时iOS78/78与GUI专项通过结果，并结合今日Mac104/104复验直接提交、合入main、推送origin及ls-remote核对；本次iOS复跑因Xcode27.1缺少iOS26.5 runtime而无测试结果，用户知情并指示继续。
+- 当前模拟器容器仍不可访问，四项字幕偏好未能核对；历史恢复审计四项true与I2修复轮4底部中文false存在差异，原因不明。本次不改数据库，记录未核对，不阻塞合并。
+- 真正提交/推送完成后在此追加SHA与远端核对结果；Mac主控制行GUI、无字幕媒体禁用GUI、iOS17真机门槛保持未验证。

@@ -18,7 +18,7 @@ import LingoCore
     var savedR2: Bool { savedAccess && savedSecret }
     @Published var savedAI=false
     @Published var pauseLookup=true { didSet { if preferencesLoaded && pauseLookup != oldValue { preference("lookup.pause",value:String(pauseLookup)) } } }
-    @Published var speed=1.0 { didSet { if preferencesLoaded && speed != oldValue { preference("playback.speed",value:String(speed)) } } }
+    @Published var speed=1.0 { didSet { if preferencesLoaded && speed != oldValue { preference("playback.speed",value:String(speed));playback.rate=Float(speed) } } }
     @Published var english=true { didSet { if preferencesLoaded && english != oldValue { preference("subtitle.en",value:String(english)) } } }
     @Published var chinese=true { didSet { if preferencesLoaded && chinese != oldValue { preference("subtitle.zh",value:String(chinese)) } } }
     @Published var playerEnglish=true { didSet { if preferencesLoaded && playerEnglish != oldValue { preference("player.subtitle.en",value:String(playerEnglish)) } } }
@@ -33,6 +33,9 @@ import LingoCore
     private var lookupChanges: AnyCancellable?
     @Published var dictionaryVersion="未安装"
     @Published var statistics=LearningStatistics(daily:[:])
+    let review=ReviewSessionState()
+    @Published var vocabulary: [VocabularyRecord]=[]
+    @Published var vocabularyError: String?
     @Published var words=0
     @Published var due=0
     @Published var selectedContentID: String?
@@ -86,9 +89,58 @@ import LingoCore
         cacheBytes=mediaCache?.usage ?? 0
         items=repository.items;stale=repository.stale;fetchedAt=repository.fetchedAt;contentMessage=repository.errorMessage
         do {
-            let counts=try repository.store.counts();words=counts.words;due=counts.due
+            refreshVocabulary()
             statistics=LearningStatistics(daily:try repository.store.dailySeconds())
         } catch { errorMessage=error.localizedDescription }
+    }
+    func refreshVocabulary(now: Date=Date()) {
+        do {
+            guard let store=repository?.store else { throw LingoError.message("用户数据库尚未打开。") }
+            vocabulary=try store.vocabularyRecords()
+            let counts=try store.counts(now:now);words=counts.words;due=counts.due;vocabularyError=nil
+        } catch { vocabularyError=error.localizedDescription }
+    }
+    func startReview(restart: Bool=false,now: Date=Date()) {
+        refreshVocabulary(now:now);review.start(records:vocabulary,restart:restart,now:now)
+    }
+    func grade(_ rating: ReviewRating,now: Date=Date()) {
+        guard let store=repository?.store else { review.error="用户数据库尚未打开。";return }
+        if review.grade(rating,store:store,now:now) { refreshVocabulary(now:now) }
+    }
+    func star(_ word: VocabularyRecord) {
+        do { try repository?.store.setStarred(id:word.id,value:!word.starred);refreshVocabulary() }
+        catch { vocabularyError=error.localizedDescription }
+    }
+    @discardableResult func deleteWord(_ word: VocabularyRecord) -> Bool {
+        do {
+            guard let store=repository?.store else { throw LingoError.message("用户数据库尚未打开。") }
+            try store.deleteVocabulary(id:word.id);refreshVocabulary();review.start(records:vocabulary);return true
+        } catch { vocabularyError=error.localizedDescription;return false }
+    }
+    func addWord(_ definition: WordDefinition,displayForm: String) throws {
+        guard let store=repository?.store else { throw LingoError.message("用户数据库尚未打开。") }
+        try store.saveVocabulary(VocabularyEntry(lemma:definition.word,displayForm:displayForm,definition:definition,explanation:nil,sentenceEN:"",sentenceZH:"",mediaID:nil,cueID:nil,startMs:nil,endMs:nil))
+        refreshVocabulary()
+    }
+    func sourceTitle(_ word: VocabularyRecord) -> String {
+        guard let id=word.mediaID else { return "手动添加" }
+        return items.first { $0.id == id }?.title ?? "原媒体已移除"
+    }
+    func canReplay(_ word: VocabularyRecord) -> Bool { VocabularyPlaybackSource(word:word,items:items) != nil }
+    func replay(_ word: VocabularyRecord) async -> Bool {
+        guard let source=VocabularyPlaybackSource(word:word,items:items),let item=items.first(where:{$0.id == source.mediaID}) else {
+            vocabularyError="原媒体已移除或无法定位，请在资料库重新定位。";return false
+        }
+        open(item);await loadPlayer(item)
+        guard selectedContentID == item.id,playback.item?.id == item.id,!playback.loading,playback.error == nil else { return false }
+        await playback.playSentence(startMs:source.startMs,endMs:source.endMs)
+        return playback.error == nil
+    }
+    func explain(_ word: VocabularyRecord) async throws -> String {
+        guard let store=repository?.store else { throw LingoError.message("用户数据库尚未打开。") }
+        guard !word.sentenceEN.isEmpty else { throw LingoError.message("此词条没有来源原句，无法提供语境解释。") }
+        guard let result=try await LookupServices.explanation(store:store,lemma:word.lemma,sentence:word.sentenceEN,loadSecrets:{ [keychain] in try keychain.load() },request:{ try await DeepSeekExplainer(apiKey:$0).explain(lemma:$1,sentence:$2) }) else { throw LingoError.message("请先在设置保存此设备的 DeepSeek Key。") }
+        return result.text
     }
     func refresh() async {
         guard !loading,let repository else { return }

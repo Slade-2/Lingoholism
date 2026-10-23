@@ -126,11 +126,11 @@ private struct IOSPlaybackRateControl: View {
                 Button { chrome.holding(true);presented=true } label: { label }
                     .popover(isPresented:$presented) {
                         VStack { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { value in
-                            Button(String(format:"%.2gx",value)) { coordinator.rate=Float(value);presented=false }.frame(minWidth:44,minHeight:44)
+                            Button(String(format:"%.3gx",value)) { coordinator.rate=Float(value);presented=false }.frame(minWidth:44,minHeight:44)
                         } }.padding().presentationCompactAdaptation(.popover)
                     }.onChange(of:presented) { _,value in chrome.holding(value) }
             } else {
-                Menu { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { value in Button(String(format:"%.2gx",value)) { coordinator.rate=Float(value) } } } label: { label }.id(state.rateText)
+                Menu { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { value in Button(String(format:"%.3gx",value)) { coordinator.rate=Float(value) } } } label: { label }.id(state.rateText)
             }
         }.accessibilityLabel(state.rateAccessibilityLabel)
     }
