@@ -70,10 +70,10 @@ struct SubtitleWord: View {
     var body: some View {
         Button { lookup.select(anchor:identity,cue:cue,offset:token.id,model:model) } label: {
             Text(token.text).font(overlay ? LingoTypography.subtitleEn : LingoTypography.body)
-                .foregroundStyle(selected ? LingoColors.brandText : overlay ? LingoColors.surface : LingoColors.textPrimary)
-                .background(selected || hovering ? LingoColors.brandSoft : .clear)
+                .foregroundStyle(overlay ? LingoColors.surface : selected ? LingoColors.brandText : LingoColors.textPrimary)
+                .background(!overlay && (selected || hovering) ? LingoColors.brandSoft : .clear)
                 .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
-        }.buttonStyle(.plain).focusable().focused($wordFocus).onHover { inside in
+        }.buttonStyle(.plain).focusable().focusEffectDisabled(overlay).focused($wordFocus).onHover { inside in
             hovering=inside
             if inside { lookup.hover(anchor:identity,cue:cue,offset:token.id,model:model) }
             else { lookup.leaveHoverWord(identity) }
@@ -107,7 +107,7 @@ struct WordPopover: View {
                     }
                     Spacer(minLength:0)
                     Button { lookup.speak() } label: { Image(systemName:"speaker.wave.2").frame(width:26,height:26).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("美式发音")
-                    if !detail { Button { lookup.close() } label: { Image(systemName:"xmark").frame(width:26,height:26).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("关闭单词解释").focusable().focused($closeFocused) }
+                    if !detail { Button { lookup.close() } label: { Image(systemName:"xmark").frame(width:26,height:26).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("关闭单词解释").focusable().focusEffectDisabled().focused($closeFocused) }
                 }
                 if lookup.loading { Text("正在查询本地词典…").foregroundStyle(LingoColors.textSecondary) }
                 else if let error=lookup.dictionaryError { Text(error);Button("重试词典") { lookup.retry(model:model) } }

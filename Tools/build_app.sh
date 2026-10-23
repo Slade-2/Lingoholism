@@ -13,6 +13,20 @@ if pgrep -f "^${root}/build/Lingoholism.app/Contents/MacOS/Lingoholism$" >/dev/n
     print -u2 '请先退出 build/Lingoholism.app，再替换交付构建。'
     exit 1
 fi
+# This narrow broker has an independent, stable code hash across UI rebuilds.
+# Rebuild it only when its own source/toolchain changes; verify its pinned identity on every build.
+helper="$root/build/KeychainService.xpc"
+helper_stamp="$(cat Sources/MacKeychainService/main.swift Resources/MacKeychainService-Info.plist Resources/MacKeychainService.entitlements; xcrun swiftc --version)"
+helper_stamp="$(print -rn -- "$helper_stamp" | shasum -a 256 | cut -d' ' -f1)"
+if [[ ! -f build/keychain-service-source.sha256 || "$(cat build/keychain-service-source.sha256)" != "$helper_stamp" ]]; then
+    rm -rf "$helper"
+    mkdir -p "$helper/Contents/MacOS"
+    xcrun swiftc -O -target arm64-apple-macos14.0 -module-name LingoholismKeychain Sources/MacKeychainService/main.swift -o "$helper/Contents/MacOS/LingoholismKeychain"
+    cp Resources/MacKeychainService-Info.plist "$helper/Contents/Info.plist"
+    codesign --force --sign "$identity" --identifier com.slade2.lingoholism.keychain --options runtime --entitlements Resources/MacKeychainService.entitlements "$helper"
+    print -r -- "$helper_stamp" > build/keychain-service-source.sha256
+fi
+codesign --verify --strict -R='identifier "com.slade2.lingoholism.keychain" and certificate leaf = H"0EEE41C8B2328176C2A3AE2A1E805F97BD274857"' "$helper"
 python3 Tools/generate_project.py
 xcodebuild -project Lingoholism.xcodeproj -scheme LingoholismMac \
     -configuration "$configuration" -destination 'platform=macOS,arch=arm64' \

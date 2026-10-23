@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import LingoCore
 
 enum Route: String, CaseIterable, Identifiable {
@@ -24,6 +25,8 @@ enum Route: String, CaseIterable, Identifiable {
     let lookup: WordLookupModel
     var lookupDictionaryURL: URL? { dictionaryURL }
     @Published var route: Route = .home
+    @Published private(set) var sidebarCollapsed=false
+    private let preferences: UserDefaults
     @Published var startupError: String?
     @Published var persistenceError: String?
     @Published var words=0
@@ -31,8 +34,10 @@ enum Route: String, CaseIterable, Identifiable {
     @Published var stats=LearningStatistics(daily:[:])
     @Published var endpoint=""
     @Published var bucket="media"
-    @Published var english=true
-    @Published var chinese=true
+    @Published private(set) var subtitleMode=MacSubtitleMode.bilingual
+    @Published private(set) var transcriptFraction=1.0/3
+    var english: Bool { subtitleMode.english }
+    var chinese: Bool { subtitleMode.chinese }
     @Published var speed=1.0
     @Published var pauseLookup=true
     @Published var autoFollow=true
@@ -60,8 +65,10 @@ enum Route: String, CaseIterable, Identifiable {
     private let dictionaryURL: URL?
     private(set) var store: UserStore?
     private(set) var dictionary: DictionaryService?
-    private let keychain=KeychainStore()
-    init(dataDirectory: URL? = nil, dictionaryURL: URL? = nil,lookup: WordLookupModel? = nil) {
+    private let keychain=MacKeychainStore()
+    init(dataDirectory: URL? = nil, dictionaryURL: URL? = nil,lookup: WordLookupModel? = nil,preferences: UserDefaults = .standard) {
+        self.preferences=preferences
+        sidebarCollapsed=preferences.bool(forKey:"mac.sidebar.collapsed")
         self.lookup=lookup ?? WordLookupModel()
         self.dataDirectory=dataDirectory
         self.dictionaryURL=dictionaryURL ?? Bundle.main.url(forResource:"ecdict",withExtension:"sqlite")
@@ -77,8 +84,8 @@ enum Route: String, CaseIterable, Identifiable {
             contentCache=try IndexCache(directory:directory.appendingPathComponent("ContentCache"))
             endpoint=try store?.setting("r2.endpoint") ?? ""
             bucket=try store?.setting("r2.bucket") ?? "media"
-            english=try store?.setting("subtitle.en") != "false"
-            chinese=try store?.setting("subtitle.zh") != "false"
+            subtitleMode=MacSubtitleMode(rawValue:try store?.setting("mac.subtitle.mode") ?? "") ?? .bilingual
+            transcriptFraction=Self.clampedTranscriptFraction(Double(try store?.setting("mac.transcript.fraction") ?? "") ?? 1.0/3)
             speed=Double(try store?.setting("playback.speed") ?? "1") ?? 1
             pauseLookup=try store?.setting("lookup.pause") != "false"
             autoFollow=try store?.setting("transcript.follow") != "false"
@@ -98,12 +105,26 @@ enum Route: String, CaseIterable, Identifiable {
             if dataDirectory == nil && endpoint.isEmpty {
                 Task {
                     do {
-                        let secrets=try await KeychainReader.load()
+                        let secrets=try await MacKeychainStore.loadAsync()
                         savedAccess = !secrets.accessKeyID.isEmpty; savedSecret = !secrets.secretAccessKey.isEmpty; savedDeepSeek = !secrets.deepSeekKey.isEmpty
-                    } catch { persistenceError="Keychain 暂时无法读取，请在设置中重试。" }
+                    } catch { persistenceError=error.localizedDescription }
                 }
             }
         } catch { startupError=error.localizedDescription }
+    }
+    func setSubtitleMode(_ mode: MacSubtitleMode) {
+        subtitleMode=mode;savePreference("mac.subtitle.mode",mode.rawValue)
+    }
+    func toggleSidebar() {
+        sidebarCollapsed.toggle();preferences.set(sidebarCollapsed,forKey:"mac.sidebar.collapsed")
+    }
+    func cycleSubtitles() { setSubtitleMode(subtitleMode.next) }
+    nonisolated static func clampedTranscriptFraction(_ value: Double) -> Double {
+        value.isFinite ? min(0.5,max(0.25,value)) : 1.0/3
+    }
+    func setTranscriptFraction(_ value: Double) {
+        transcriptFraction=Self.clampedTranscriptFraction(value)
+        savePreference("mac.transcript.fraction",String(transcriptFraction))
     }
     func refreshVocabulary() {
         do {
@@ -124,9 +145,40 @@ enum Route: String, CaseIterable, Identifiable {
     func canReplay(_ word: VocabularyRecord) -> Bool {
         VocabularyPlaybackSource(word:word,items:mediaItems) != nil
     }
+    private(set) var playerOrigin: Route = .library
+    func returnFromPlayer() {
+        lookup.close(allowResume:false);lookup.hideHover();playback.cancelSentencePlayback();playback.pause()
+        route=playerOrigin
+    }
+    func openContent(_ item: ContentItem) {
+        if ![Route.video,.audio,.word].contains(route) { playerOrigin=route }
+        lookup.close(allowResume:false);lookup.hideHover()
+        pendingSentence=nil;selectedMedia=item;route=item.kind == .audio ? .audio : .video
+    }
+    func enterPlayer(_ item: ContentItem,force: Bool=false) async {
+        guard !Task.isCancelled,selectedMedia?.id == item.id,[Route.video,.audio,.word].contains(route) else { return }
+        let manualRevision=playback.manualPlaybackRevision
+        await playback.load(item,model:self,force:force)
+        guard !Task.isCancelled,!playback.loading,playback.error == nil,let current=playback.player.currentItem else { return }
+        // Buffer status changes: readiness can arrive between async iterator requests.
+        let (statuses,continuation)=AsyncStream<AVPlayerItem.Status>.makeStream(bufferingPolicy:.bufferingNewest(1))
+        let observation=current.observe(\.status,options:[.initial,.new]) { item,_ in continuation.yield(item.status) }
+        defer { observation.invalidate();continuation.finish() }
+        for await status in statuses {
+            guard !Task.isCancelled,selectedMedia?.id == item.id,playback.item?.id == item.id,
+                  [Route.video,.audio,.word].contains(route),playback.player.currentItem === current,playback.error == nil else { return }
+            if status == .failed { return }
+            guard status == .readyToPlay else { continue }
+            guard playback.manualPlaybackRevision == manualRevision,
+                  !(pauseLookup && (lookup.anchor != nil || lookup.hoverPreview != nil)) else { return }
+            if pendingSentence?.mediaID == item.id { await replayAfterLoading(item) }
+            else { playback.play() }
+            return
+        }
+    }
     func replay(_ word: VocabularyRecord) {
         guard canReplay(word),let item=mediaItems.first(where:{$0.id == word.mediaID}) else { replayError="原媒体已移除或无法定位，请在资料库重新定位。";return }
-        replayError=nil;pendingSentence=word;openContent(item)
+        replayError=nil;openContent(item);pendingSentence=word
     }
     func replayAfterLoading(_ item: ContentItem) async {
         guard let word=pendingSentence,word.mediaID == item.id else { return }

@@ -25,7 +25,7 @@ enum LingoLayout {
     static let minWidth: CGFloat = 1100
     static let minHeight: CGFloat = 700
     static let sidebar: CGFloat = 212
-    static let sidebarCompact: CGFloat = 64
+    static let sidebarCompact: CGFloat = 70
     static let toolbarHeight: CGFloat = 64
     static let pagePaddingX: CGFloat = 32
     static let pagePaddingY: CGFloat = 28

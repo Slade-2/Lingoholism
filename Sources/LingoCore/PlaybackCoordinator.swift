@@ -23,7 +23,6 @@ import UIKit
     @Published public var loading=false
     @Published public var error: String?
     @Published public var subtitleStatus=""
-    @Published public var notes: [UserStore.Note]=[]
     @Published public var rate: Float=1 { didSet { if clock.playing { player.rate=rate } } }
     private var store: UserStore?
     private var onSave: (() -> Void)?
@@ -67,7 +66,7 @@ import UIKit
         sentenceEnd=nil;pause();flush();generation=UUID();let request=generation
         player.replaceCurrentItem(with:nil);retainedResource?.stop();retainedResource=nil;refreshURL=nil
         for url in scopes { url.stopAccessingSecurityScopedResource() };scopes=[]
-        self.store=store;self.onSave=onSave;self.item=item;loading=true;error=nil;cues=[];chineseCues=[];notes=[];hasPlayed=false;refreshed=false
+        self.store=store;self.onSave=onSave;self.item=item;loading=true;error=nil;cues=[];chineseCues=[];hasPlayed=false;refreshed=false
         clock.position=resumePosition;clock.duration=Double(item.durationMs ?? 0)/1000;clock.cueIndex=nil;clock.buffering=false
         self.rate=rate
         defer { if generation == request { loading=false } }
@@ -90,7 +89,7 @@ import UIKit
                     }
                 }
             }
-            player.replaceCurrentItem(with:playback);seek(clock.position);reloadNotes()
+            player.replaceCurrentItem(with:playback);seek(clock.position)
         } catch { if request == generation { self.error="无法打开媒体，请检查文件、网络或 Keychain 授权后重试。" } }
     }
     private func reconnect() async {
@@ -168,12 +167,6 @@ import UIKit
             pendingSeconds=0;lastSave=ProcessInfo.processInfo.systemUptime;onSave?()
         } catch { lastSave=ProcessInfo.processInfo.systemUptime;self.error="播放记录未保存，请检查磁盘空间后重试。" }
     }
-    public func reloadNotes() { do { notes=try store?.notes(mediaID:item?.id ?? "") ?? [] } catch { self.error="笔记读取失败，请重试。" } }
-    public func saveNote(_ text: String,id: String?=nil,timeMs: Int?=nil) {
-        guard let item,!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
-        do { try store?.saveNote(id:id ?? UUID().uuidString,mediaID:item.id,timeMs:timeMs ?? Int(clock.position*1000),text:text);reloadNotes() } catch { self.error="笔记保存失败，请重试。" }
-    }
-    public func deleteNote(_ note: UserStore.Note) { do { try store?.deleteNote(id:note.id);reloadNotes() } catch { self.error="笔记删除失败，请重试。" } }
 }
 
 /// Platform adapters resolve files/credentials; all playback behavior remains shared.

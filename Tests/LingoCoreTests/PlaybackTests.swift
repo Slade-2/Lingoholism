@@ -11,11 +11,11 @@ final class PlaybackTests: XCTestCase {
         XCTAssertEqual(SubtitleTimeline.merge(english:[],chinese:zh)[0].chinese,"你好")
         XCTAssertTrue(SubtitleTimeline.merge(english:[],chinese:[]).isEmpty)
     }
-    func testPlaybackAndNotesSurviveReopening() throws {
+    func testPlaybackSurvivesReopening() throws {
         let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:dir) }
-        let url=dir.appendingPathComponent("test.sqlite"),id=UUID().uuidString,noteID=UUID().uuidString
+        let url=dir.appendingPathComponent("test.sqlite"),id=UUID().uuidString
         let store=try UserStore(url:url)
         try store.savePlayback(mediaID:id,positionMs:10000,durationMs:120000,completed:false,seconds:3)
         try store.savePlayback(mediaID:id,positionMs:90000,durationMs:120000,completed:false,seconds:2)
@@ -23,9 +23,6 @@ final class PlaybackTests: XCTestCase {
         let reopened=try UserStore(url:url)
         XCTAssertEqual(try reopened.decorate([item])[0].positionMs,90000)
         XCTAssertEqual(try reopened.dailySeconds().values.reduce(0,+),5,accuracy:0.01)
-        try store.saveNote(id:noteID,mediaID:id,timeMs:1000,text:"First")
-        try store.saveNote(id:noteID,mediaID:id,timeMs:1000,text:"Edited")
-        XCTAssertEqual(try reopened.notes(mediaID:id).first?.text,"Edited")
-        try store.deleteNote(id:noteID);XCTAssertTrue(try reopened.notes(mediaID:id).isEmpty)
+
     }
 }

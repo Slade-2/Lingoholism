@@ -1,0 +1,95 @@
+import XCTest
+import AppKit
+import QuartzCore
+import LingoCore
+@testable import LingoVisualQA
+
+@MainActor final class PlayerFix4Tests: XCTestCase {
+    private func timeline(_ count:Int=3) -> [BilingualCue] {
+        func srt(_ chinese:Bool)->String {
+            func stamp(_ ms:Int)->String { String(format:"%02d:%02d:%02d,%03d",ms/3600000,ms/60000%60,ms/1000%60,ms%1000) }
+            return (0..<count).map { i in
+                let start=806040+i*640
+                return "\(i+1)\n\(stamp(start)) --> \(stamp(start+600))\n\(chinese ? "中" : "EN")-\(i+1)"
+            }.joined(separator:"\n\n")
+        }
+        return SubtitleTimeline.merge(english:SRTParser.parse(srt(false)),chinese:SRTParser.parse(srt(true)))
+    }
+    func testProgressUsesCueDurationAndRecomputesAfterSeek() throws {
+        let cue=try XCTUnwrap(timeline().first)
+        let start=Double(cue.startMs)/1000,end=Double(cue.endMs)/1000
+        for (position,expected) in [(start-1,0.0),(start,0),(start+0.15,0.25),(start+0.3,0.5),(end,1),(end+1,1),(start+0.12,0.2)] {
+            XCTAssertEqual(PlayerSubtitleFrame.progress(position:position,cue:cue),expected,accuracy:0.000001)
+        }
+        XCTAssertEqual(PlayerSubtitleFrame.progress(position:.nan,cue:cue),0)
+    }
+    func testFillAnimationStopsOnPauseAndRestartsFromSeekOrNextCue() throws {
+        let view=TranscriptFillView(frame:NSRect(x:0,y:0,width:200,height:80))
+        view.configure(fraction:0.25,remaining:0.45,playing:true)
+        let animation=try XCTUnwrap(view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)
+        XCTAssertEqual(animation.fromValue as? Double,50)
+        XCTAssertEqual(animation.toValue as? Double,200)
+        XCTAssertEqual(animation.duration,0.45)
+        var controlPoint:[Float]=[0,0]
+        animation.timingFunction?.getControlPoint(at:1,values:&controlPoint)
+        XCTAssertEqual(controlPoint,[0,0])
+        animation.timingFunction?.getControlPoint(at:2,values:&controlPoint)
+        XCTAssertEqual(controlPoint,[1,1])
+        view.configure(fraction:0.4,remaining:0.36,playing:false)
+        XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,80)
+        view.configure(fraction:0.1,remaining:0.27,playing:true) // seek + 2x remaining media time
+        XCTAssertEqual((view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)?.fromValue as? Double,20)
+        XCTAssertEqual(view.fill.animation(forKey:"cue-progress")?.duration,0.27)
+        view.configure(fraction:0,remaining:0.6,playing:true)
+        XCTAssertEqual((view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)?.fromValue as? Double,0)
+        view.configure(fraction:1,remaining:0,playing:false)
+        XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,200)
+    }
+    func test669AlignedPairsStayTogetherAtEveryBoundaryWithStaleCueIndex() throws {
+        let cues=timeline(669),player=PlaybackCoordinator()
+        player.freezeClockForPreview();defer { player.unload() }
+        let clock=player.clock
+        XCTAssertEqual(cues.count,669)
+        func assertFrame(at ms:Int,expected:Int?,staleIndex:Int) {
+            clock.cueIndex=staleIndex // Deliberately decouple the independently published index from position.
+            clock.position=Double(ms)/1000
+            let frame=PlayerSubtitleFrame(position:clock.position,cues:cues)
+            XCTAssertEqual(frame.index,expected,"position=\(ms)ms")
+            XCTAssertEqual(frame.cue?.english,expected.map { "EN-\($0+1)" },"position=\(ms)ms")
+            XCTAssertEqual(frame.cue?.chinese,expected.map { "中-\($0+1)" },"position=\(ms)ms")
+        }
+        for (i,cue) in cues.enumerated() {
+            for ms in [cue.startMs-1,cue.startMs,cue.startMs+1,cue.endMs-1,cue.endMs,cue.endMs+1] {
+                let active=ms>=cue.startMs && ms<cue.endMs ? i : nil
+                assertFrame(at:ms,expected:active,staleIndex:max(0,i-1))
+            }
+        }
+        clock.cueIndex=504;clock.position=Double(cues[505].startMs)/1000
+        let oldEnglish=cues[clock.cueIndex!].english
+        let oldChinese=PlayerSubtitleFrame(position:clock.position,cues:cues).cue?.chinese
+        XCTAssertEqual(oldEnglish,"EN-505");XCTAssertEqual(oldChinese,"中-506")
+        print("J2 old split read at \(clock.position)s: \(oldEnglish) / \(oldChinese ?? "")")
+        let first=cues[0].startMs,last=cues[cues.count-1].endMs
+        var fullCourseSampleCount=0
+        for ms in stride(from:first,through:last+40,by:10) {
+            let candidate=(ms-first)/640
+            let expected=candidate<cues.count && ms<cues[candidate].endMs ? candidate : nil
+            assertFrame(at:ms,expected:expected,staleIndex:max(0,candidate-1))
+            fullCourseSampleCount+=1
+        }
+        // Millisecond sweep through synthetic 505/506, including their 40ms gap.
+        for ms in cues[504].startMs...cues[505].endMs {
+            let frame=PlayerSubtitleFrame(position:Double(ms)/1000,cues:cues)
+            if let cue=frame.cue { XCTAssertEqual(cue.english.replacingOccurrences(of:"EN",with:"中"),cue.chinese) }
+        }
+        print("J2 synthetic 669 pairs: 4014 boundary samples + \(fullCourseSampleCount) full-course 10ms samples + 1241ms sweep, paired; stale cueIndex ignored")
+    }
+    func testChineseOnlyAndSubtitleGapsUseSamePairedRecord() {
+        let zh=SRTParser.parse("1\n00:00:01,000 --> 00:00:01,600\n只有中文")
+        let cues=SubtitleTimeline.merge(english:[],chinese:zh)
+        let frame=PlayerSubtitleFrame(position:1.2,cues:cues)
+        XCTAssertEqual(frame.cue?.english,"");XCTAssertEqual(frame.cue?.chinese,"只有中文")
+        XCTAssertNil(PlayerSubtitleFrame(position:1.6,cues:cues).cue)
+        XCTAssertNil(PlayerSubtitleFrame(position:.nan,cues:cues).cue)
+    }
+}

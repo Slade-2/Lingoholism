@@ -5,52 +5,73 @@ import LingoCore
 struct PlayerPage: View {
     @EnvironmentObject var model: AppModel
     let audio: Bool
-    @State private var cinema=false
     @State private var tab="字幕"
-    @State private var audioDetails=false
+    @State private var splitDrag: PlayerSplitDrag?
+    @State private var draggedFraction: Double?
     var body: some View {
         Group {
             if let item=model.selectedMedia {
-                HStack(alignment:.top,spacing:0) {
-                    if audio {
-                        ScrollView { VStack(spacing:LingoSpacing.s6) {
-                            ContentArtwork(item:item).frame(width:LingoLayout.podcastArtworkSize,height:LingoLayout.podcastArtworkSize)
-                            Text(item.title).font(LingoTypography.pageTitle).lineLimit(2)
-                            PlaybackControls(coordinator:model.playback)
-                            SubtitlePreferences()
-                            SubtitleOverlay(coordinator:model.playback)
-                            NotesPanel(coordinator:model.playback)
-                            if audioDetails { WordDetailPanel(lookup:model.lookup) }
-                        }.padding(LingoSpacing.s6) }.frame(minWidth:500,maxWidth:.infinity)
-                        TranscriptView(coordinator:model.playback).frame(maxWidth:.infinity)
-                    } else {
+                GeometryReader { geometry in
+                    let width=max(1,geometry.size.width-8)
+                    let fraction=draggedFraction ?? model.transcriptFraction
+                    HStack(spacing:0) {
+                        VStack(spacing:0) {
+                            VStack(alignment:.leading,spacing:LingoSpacing.s3) {
+                                HStack(spacing:LingoSpacing.s2) {
+                                    Button { model.returnFromPlayer() } label: {
+                                        Image(systemName:"chevron.backward").frame(width:28,height:28).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).help("返回").accessibilityLabel("返回")
+                                    Text(item.title).font(LingoTypography.sectionTitle).lineLimit(2)
+                                }
+                                if audio {
+                                    ScrollView {
+                                        VStack(spacing:LingoSpacing.s6) {
+                                            ContentArtwork(item:item).frame(width:LingoLayout.podcastArtworkSize,height:LingoLayout.podcastArtworkSize)
+                                            Text(item.title).font(LingoTypography.pageTitle).multilineTextAlignment(.center)
+                                            SubtitleOverlay(coordinator:model.playback)
+                                        }.frame(maxWidth:.infinity).padding(.vertical,LingoSpacing.s6)
+                                    }
+                                } else {
+                                    ZStack(alignment:.bottom) {
+                                        NativePlayerSurface(player:model.playback.player)
+                                        SubtitleOverlay(coordinator:model.playback).padding(LingoSpacing.s3)
+                                    }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                                        .background(LingoColors.textPrimary).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
+                                }
+                            }.padding(LingoSpacing.s4).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
+                            Divider().overlay(LingoColors.border)
+                            PlaybackControls(coordinator:model.playback).padding(.horizontal,LingoSpacing.s3).padding(.vertical,LingoSpacing.s2)
+                                .background(LingoColors.surface)
+                        }.frame(width:width*(1-fraction),height:geometry.size.height)
+                        Rectangle().fill(LingoColors.border).frame(width:1).frame(width:8)
+                            .contentShape(Rectangle()).onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                            .gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("player-split"))
+                                .onChanged { value in
+                                    if splitDrag == nil { splitDrag=PlayerSplitDrag(width:width,fraction:model.transcriptFraction,pointerX:value.startLocation.x) }
+                                    draggedFraction=splitDrag?.fraction(at:value.location.x)
+                                }.onEnded { value in
+                                    let drag=splitDrag ?? PlayerSplitDrag(width:width,fraction:model.transcriptFraction,pointerX:value.startLocation.x)
+                                    model.setTranscriptFraction(drag.fraction(at:value.location.x))
+                                    draggedFraction=nil;splitDrag=nil
+                                })
+                            .accessibilityLabel("字幕栏宽度").accessibilityValue("\(Int(fraction*100))%")
+                            .accessibilityAdjustableAction { direction in
+                                model.setTranscriptFraction(model.transcriptFraction+(direction == .increment ? 0.025 : -0.025))
+                            }
                         VStack(alignment:.leading,spacing:LingoSpacing.s3) {
-                            HStack { Text(item.title).font(LingoTypography.sectionTitle).lineLimit(1);Spacer();Button(cinema ? "学习模式" : "影院模式") { cinema.toggle() }.buttonStyle(LingoButtonStyle()) }
-                            ZStack(alignment:.bottom) {
-                                NativePlayerSurface(player:model.playback.player).frame(minHeight:140,maxHeight:.infinity)
-                                SubtitleOverlay(coordinator:model.playback).padding(LingoSpacing.s3)
-                            }.background(LingoColors.textPrimary).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
-                            PlaybackControls(coordinator:model.playback)
-                            TranscriptView(coordinator:model.playback).frame(minHeight:120,maxHeight:220)
-                        }.padding(LingoSpacing.s6)
-                        if !cinema {
-                            Rectangle().fill(LingoColors.border).frame(width:1)
-                            VStack(alignment:.leading,spacing:LingoSpacing.s4) {
-                                ChipBar(values:["字幕","笔记","词汇"],selection:$tab)
-                                if tab == "字幕" { SubtitlePreferences();TranscriptView(coordinator:model.playback) }
-                                else if tab == "笔记" { NotesPanel(coordinator:model.playback) }
-                                else { WordDetailPanel(lookup:model.lookup) }
-                            }.padding(LingoSpacing.s4).frame(width:LingoLayout.inspectorWidth).frame(maxHeight:.infinity,alignment:.top)
-                        }
-                    }
+                            ChipBar(values:["字幕","词汇"],selection:$tab)
+                            if tab == "字幕" { TranscriptView(coordinator:model.playback) }
+                            else { WordDetailPanel(lookup:model.lookup) }
+                        }.padding(LingoSpacing.s3).frame(width:width*fraction,height:geometry.size.height,alignment:.top)
+                    }.coordinateSpace(name:"player-split")
                 }.coordinateSpace(name:"word-player")
                     .overlayPreferenceValue(WordAnchorKey.self) { anchor in WordPopoverLayer(lookup:model.lookup,anchor:anchor) }
                     .overlay(alignment:.top) { PlayerStatus(coordinator:model.playback) }
                     .background(PlayerKeyboard(coordinator:model.playback,model:model))
-                    .task(id:item.id) { await model.playback.load(item,model:model);await model.replayAfterLoading(item) }
-                    .onDisappear { model.lookup.close(allowResume:false);model.lookup.hideHover();model.playback.cancelSentencePlayback();model.playback.pause() }
+                    .task(id:item.id) { await model.enterPlayer(item) }
+                    .onDisappear { draggedFraction=nil;splitDrag=nil;model.lookup.close(allowResume:false);model.lookup.hideHover();model.playback.cancelSentencePlayback();model.playback.pause() }
                     .onReceive(model.playback.clock.$cueIndex.removeDuplicates().dropFirst()) { _ in model.lookup.close();model.lookup.hideHover() }
-                    .onReceive(model.lookup.$showDetails) { show in if show { tab="词汇";cinema=false;audioDetails=true;model.lookup.showDetails=false } }
+                    .onReceive(model.lookup.$showDetails) { show in if show { tab="词汇";model.lookup.showDetails=false } }
             } else { StatePanel(title:"尚未选择媒体",detail:"从资料库选择一个视频或音频。",actionTitle:"打开资料库",action:{ model.route = .library }) }
         }
     }
@@ -73,62 +94,38 @@ struct PlaybackControls: View {
     @ObservedObject private var clock: PlaybackClock
     @State private var scrubbing=false
     @State private var target=0.0
-    @State private var subtitleMenu=false
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
     var body: some View {
-        VStack(spacing:LingoSpacing.s2) {
-            HStack { Text(Self.time(clock.position)).monospacedDigit();Slider(value:Binding(get:{ scrubbing ? target : clock.position },set:{ target=$0 }),in:0...max(1,clock.duration),onEditingChanged:{ editing in scrubbing=editing;if !editing { coordinator.seek(target) } }).accessibilityLabel("播放进度");Text(Self.time(clock.duration)).monospacedDigit() }
-            GeometryReader { geometry in
-                controlRow(compact:geometry.size.width<640)
-                    .frame(maxWidth:.infinity,maxHeight:.infinity)
-            }.frame(height:LingoSpacing.s12)
-        }.font(LingoTypography.supporting)
-    }
-    private func controlRow(compact: Bool) -> some View {
-        let size: CGFloat=compact ? 36 : LingoSpacing.s10
-        return HStack(spacing:LingoSpacing.s1) {
-            control("上一句","backward.end",size:size) { coordinator.sentence(-1) }.disabled(!coordinator.hasSentenceNavigation)
-            control(clock.playing ? "暂停" : "播放",clock.playing ? "pause.fill" : "play.fill",size:compact ? 44 : LingoSpacing.s12,primary:true) { coordinator.toggle() }
-            control("下一句","forward.end",size:size) { coordinator.sentence(1) }.disabled(!coordinator.hasSentenceNavigation)
-            Picker("速度",selection:$coordinator.rate) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag(Float($0)) } }
-                .labelsHidden().controlSize(.large).font(.system(size:14,weight:.medium)).frame(width:compact ? 80 : 96,height:size).accessibilityLabel("播放速度")
-            Slider(value:Binding(get:{ Double(coordinator.player.volume) },set:{ coordinator.player.volume=Float($0) }),in:0...1)
-                .controlSize(.large).frame(width:compact ? 64 : 100,height:size).accessibilityLabel("音量")
-            Button { subtitleMenu.toggle() } label: {
-                Text("字幕").font(.system(size:14,weight:.semibold)).frame(width:size,height:size)
-                    .foregroundStyle(LingoColors.textPrimary).background(LingoColors.surfaceSubtle)
-                    .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("字幕开关")
-                .popover(isPresented:$subtitleMenu,arrowEdge:.bottom) { SubtitlePreferences().padding(LingoSpacing.s4) }
-            control("全屏","arrow.up.left.and.arrow.down.right",size:size) { (NSApp.keyWindow ?? NSApp.mainWindow)?.toggleFullScreen(nil) }
+        VStack(spacing:LingoSpacing.s1) {
+            HStack(spacing:LingoSpacing.s2) {
+                Text(Self.time(clock.position)).monospacedDigit()
+                Slider(value:Binding(get:{ scrubbing ? target : clock.position },set:{ target=$0 }),in:0...max(1,clock.duration),onEditingChanged:{ editing in scrubbing=editing;if !editing { coordinator.seek(target) } })
+                    .controlSize(.mini).accessibilityLabel("播放进度")
+                Text(Self.time(clock.duration)).monospacedDigit()
+            }.font(LingoTypography.caption).foregroundStyle(LingoColors.textSecondary).frame(height:14)
+            HStack(spacing:LingoSpacing.s1) {
+                control(clock.playing ? "暂停" : "播放",clock.playing ? "pause.fill" : "play.fill") { coordinator.toggle() }
+                control("上一句","backward.end") { coordinator.sentence(-1) }.disabled(!coordinator.hasSentenceNavigation)
+                control("下一句","forward.end") { coordinator.sentence(1) }.disabled(!coordinator.hasSentenceNavigation)
+                Menu {
+                    ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { rate in
+                        Button(String(format:"%.3gx",rate)) { coordinator.rate=Float(rate) }
+                    }
+                } label: { Text(String(format:"%.3gx",coordinator.rate)).font(LingoTypography.caption).frame(width:42,height:28).contentShape(Rectangle()) }
+                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("播放速度")
+                SubtitleModeButton(compact:true)
+                Spacer(minLength:0)
+                control("全屏","arrow.up.left.and.arrow.down.right") { (NSApp.keyWindow ?? NSApp.mainWindow)?.toggleFullScreen(nil) }
+            }.frame(height:28)
         }
     }
-    private func control(_ label: String,_ symbol: String,size: CGFloat,primary: Bool=false,action: @escaping () -> Void) -> some View {
+    private func control(_ label: String,_ symbol: String,action: @escaping () -> Void) -> some View {
         Button(action:action) {
-            Image(systemName:symbol).font(.system(size:primary ? 24 : 20,weight:.medium))
-                .frame(width:size,height:size).foregroundStyle(primary ? LingoColors.surface : LingoColors.textPrimary)
-                .background(primary ? LingoColors.brandSolid : LingoColors.surfaceSubtle)
-                .clipShape(RoundedRectangle(cornerRadius:LingoRadius.control)).contentShape(Rectangle())
+            Image(systemName:symbol).font(.system(size:14,weight:.medium))
+                .frame(width:28,height:28).foregroundStyle(LingoColors.textPrimary).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(label).help(label)
     }
     static func time(_ seconds: Double) -> String { String(format:"%d:%02d",Int(max(0,seconds))/60,Int(max(0,seconds))%60) }
-}
-struct SubtitlePreferences: View {
-    @EnvironmentObject var model: AppModel
-    var body: some View {
-        HStack(spacing:LingoSpacing.s2) {
-            language("英文字幕",enabled:model.english) { model.english.toggle();model.savePreference("subtitle.en",String(model.english)) }
-            language("中文字幕",enabled:model.chinese) { model.chinese.toggle();model.savePreference("subtitle.zh",String(model.chinese)) }
-        }
-    }
-    private func language(_ title: String,enabled: Bool,action: @escaping () -> Void) -> some View {
-        Button(action:action) {
-            Text(title).font(LingoTypography.body).padding(.horizontal,LingoSpacing.s4).frame(minHeight:36)
-                .foregroundStyle(enabled ? LingoColors.brandText : LingoColors.textSecondary)
-                .background(enabled ? LingoColors.brandSoft : LingoColors.surfaceSubtle)
-                .clipShape(Capsule()).contentShape(Capsule())
-        }.buttonStyle(.plain).accessibilityAddTraits(enabled ? .isSelected : []).accessibilityValue(enabled ? "显示" : "隐藏")
-    }
 }
 struct SubtitleOverlay: View {
     @EnvironmentObject var model: AppModel
@@ -136,11 +133,11 @@ struct SubtitleOverlay: View {
     @ObservedObject private var clock: PlaybackClock
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
     var body: some View {
-        let english=clock.cueIndex.flatMap { coordinator.cues.indices.contains($0) ? coordinator.cues[$0].english : nil } ?? ""
-        let chinese=SubtitleTimeline.activeIndex(at:Int(clock.position*1000),in:coordinator.chineseCues).map { coordinator.chineseCues[$0].chinese } ?? ""
+        let cue=PlayerSubtitleFrame(position:clock.position,cues:coordinator.cues).cue
+        let english=cue?.english ?? "",chinese=cue?.chinese ?? ""
         if (model.english && !english.isEmpty) || (model.chinese && !chinese.isEmpty) {
             VStack(spacing:LingoSpacing.s2) {
-                if model.english,!english.isEmpty,let index=clock.cueIndex { SubtitleWords(cue:coordinator.cues[index],location:"overlay",overlay:true) }
+                if model.english,!english.isEmpty,let cue { SubtitleWords(cue:cue,location:"overlay",overlay:true) }
                 if model.chinese,!chinese.isEmpty { Text(chinese).font(LingoTypography.subtitleCn) }
             }.multilineTextAlignment(.center).foregroundStyle(LingoColors.surface).padding(LingoSpacing.s2).background(LingoColors.textPrimary.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
         }
@@ -152,34 +149,46 @@ struct TranscriptView: View {
     private let clock: PlaybackClock
     @State private var following=true
     @State private var instanceID=UUID().uuidString
+    @State private var previousIndex: Int?
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
     var body: some View {
         VStack(alignment:.leading,spacing:LingoSpacing.s2) {
-            HStack { Text("逐句字幕").font(LingoTypography.sectionTitle);Spacer();if !following { Button("回到当前句") { following=true }.buttonStyle(LingoButtonStyle()) } }
+            HStack { Text("逐句字幕").font(LingoTypography.sectionTitle);Spacer();if !following { Button("回到当前句") { following=true }.buttonStyle(LingoButtonStyle()) } }.frame(height:32)
             Text(coordinator.subtitleStatus).font(LingoTypography.caption).foregroundStyle(LingoColors.textSecondary)
             if coordinator.cues.isEmpty { StatePanel(title:"暂无可用字幕",detail:"其他播放控制仍可正常使用。") }
             else {
                 ScrollViewReader { reader in
-                    List {
+                    ScrollView {
+                        LazyVStack(spacing:LingoSpacing.s2) {
                         ForEach(Array(coordinator.cues.enumerated()),id:\.element.id) { index,cue in
                             HStack(alignment:.top) {
                                 Text(PlaybackControls.time(Double(cue.startMs)/1000)).monospacedDigit().font(LingoTypography.caption).allowsHitTesting(false)
-                                VStack(alignment:.leading,spacing:LingoSpacing.s1) {
-                                    if !cue.english.isEmpty { SubtitleWords(cue:cue,location:"transcript-"+instanceID) }
-                                    if !cue.chinese.isEmpty { Text(cue.chinese).font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary).allowsHitTesting(false) }
+                                VStack(alignment:.leading,spacing:LingoSpacing.s2) {
+                                    if !cue.english.isEmpty { TranscriptText(cue:cue,english:true,location:"transcript-"+instanceID,selectionStarted:{ following=false }) }
+                                    if !cue.chinese.isEmpty { TranscriptText(cue:cue,english:false,location:"transcript-"+instanceID,selectionStarted:{ following=false }) }
                                 };Spacer(minLength:0)
-                            }.padding(LingoSpacing.s3).frame(maxWidth:.infinity,alignment:.leading)
+                            }.padding(LingoSpacing.s4).frame(maxWidth:.infinity,alignment:.leading)
                                 .background {
-                                    Button { coordinator.seek(Double(cue.startMs)/1000) } label: {
-                                        TranscriptCueBackground(clock:clock,index:index).contentShape(Rectangle())
-                                    }.buttonStyle(.plain).accessibilityLabel("跳到字幕，"+cue.english)
-                                }.id(cue.id).listRowInsets(EdgeInsets(top:0,leading:0,bottom:LingoSpacing.s2,trailing:0)).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                                    TranscriptCueBackground(clock:clock,cues:coordinator.cues,index:index,rate:coordinator.rate).contentShape(Rectangle())
+                                        .onTapGesture { coordinator.seek(Double(cue.startMs)/1000) }
+                                        .accessibilityLabel("跳到字幕，"+cue.english).accessibilityAddTraits(.isButton)
+                                        .accessibilityAction { coordinator.seek(Double(cue.startMs)/1000) }
+                                }.id(cue.id)
 
                         }
-                    }.listStyle(.plain).scrollContentBackground(.hidden).simultaneousGesture(DragGesture(minimumDistance:2).onChanged { _ in following=false;model.lookup.hideHover() })
+                        }
+                    }
                         .background(ScrollIntentObserver { following=false;model.lookup.hideHover() })
-                        .onReceive(clock.$cueIndex.removeDuplicates()) { index in if following && model.autoFollow,let index,coordinator.cues.indices.contains(index) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
-                        .onChange(of:following) { _,value in if value,let index=clock.cueIndex { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
+                        .onReceive(clock.$cueIndex.removeDuplicates()) { index in
+                            guard let index else { return }
+                            let animate=TranscriptFollowMotion.animate(from:previousIndex,to:index,playing:clock.playing)
+                            previousIndex=index
+                            guard following,model.autoFollow,coordinator.cues.indices.contains(index) else { return }
+                            if animate { withAnimation(.easeInOut(duration:TranscriptFollowMotion.duration)) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
+                            else { reader.scrollTo(coordinator.cues[index].id,anchor:.center) }
+                        }
+                        .onChange(of:coordinator.item?.id) { _,_ in previousIndex=nil }
+                        .onChange(of:following) { _,value in if value,let index=clock.cueIndex,coordinator.cues.indices.contains(index) { withAnimation(.easeInOut(duration:TranscriptFollowMotion.duration)) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } } }
                 }
             }
         }.padding(LingoSpacing.s3)
@@ -189,22 +198,21 @@ struct TranscriptView: View {
 /// Only the cue background needs a clock-driven redraw.
 private struct TranscriptCueBackground: View {
     @ObservedObject var clock: PlaybackClock
+    let cues: [BilingualCue]
     let index: Int
-    var body: some View { RoundedRectangle(cornerRadius:LingoRadius.control).fill(clock.cueIndex == index ? LingoColors.brandSoft : LingoColors.surfaceSubtle) }
-}
-struct NotesPanel: View {
-    @ObservedObject var coordinator: PlaybackCoordinator
-    @State private var draft=""
-    @State private var editing: UserStore.Note?
+    let rate: Float
     var body: some View {
-        VStack(alignment:.leading,spacing:LingoSpacing.s3) {
-            TextField("写下当前时间点的笔记",text:$draft).textFieldStyle(.roundedBorder)
-            HStack { Button(editing == nil ? "添加笔记" : "保存修改") { coordinator.saveNote(draft,id:editing?.id,timeMs:editing?.timeMs);draft="";editing=nil }.buttonStyle(LingoButtonStyle(primary:true));if editing != nil { Button("取消") { draft="";editing=nil } } }
-            ScrollView { LazyVStack(alignment:.leading) { ForEach(coordinator.notes) { note in
-                VStack(alignment:.leading) { Button(PlaybackControls.time(Double(note.timeMs)/1000)) { coordinator.seek(Double(note.timeMs)/1000) };Text(note.text).textSelection(.enabled);HStack { Button("编辑") { editing=note;draft=note.text };Button("删除",role:.destructive) { coordinator.deleteNote(note) } } }.padding(LingoSpacing.s2)
-            } } }
-            if coordinator.notes.isEmpty { Text("暂无笔记").foregroundStyle(LingoColors.textSecondary) }
-        }
+        let frame=PlayerSubtitleFrame(position:clock.position,cues:cues)
+        let cue=frame.index == index ? frame.cue : nil
+        let fraction=cue.map { PlayerSubtitleFrame.progress(position:clock.position,cue:$0) } ?? 0
+        let remaining=cue.map { max(0,Double($0.endMs)/1000-clock.position)/Double(max(rate,0.01)) } ?? 0
+        TranscriptProgressFill(fraction:fraction,remaining:remaining,playing:clock.playing && !clock.buffering && cue != nil)
+    }
+}
+enum TranscriptFollowMotion {
+    static let duration=0.25
+    static func animate(from previous: Int?,to next: Int?,playing: Bool) -> Bool {
+        guard playing,let previous,let next else { return false };return next == previous+1
     }
 }
 struct ScrollIntentObserver: NSViewRepresentable {
@@ -240,13 +248,12 @@ struct PlayerKeyboard: NSViewRepresentable {
             default:
                 switch event.charactersIgnoringModifiers?.lowercased() {
                 case "r":coordinator.sentence(0)
-                case "e":model.english.toggle();model.savePreference("subtitle.en",String(model.english))
-                case "c":model.chinese.toggle();model.savePreference("subtitle.zh",String(model.chinese))
+                case "s":model.cycleSubtitles()
                 default:return event
                 }
             };return nil
         }
-        context.coordinator.retry=NotificationCenter.default.addObserver(forName:Notification.Name("LingoRetryPlayback"),object:nil,queue:.main) { _ in Task { @MainActor in if let item=coordinator.item { await coordinator.load(item,model:model,force:true) } } }
+        context.coordinator.retry=NotificationCenter.default.addObserver(forName:Notification.Name("LingoRetryPlayback"),object:nil,queue:.main) { _ in Task { @MainActor in if let item=coordinator.item { await model.enterPlayer(item,force:true) } } }
         return view
     }
     func updateNSView(_ nsView: NSView,context: Context) {}

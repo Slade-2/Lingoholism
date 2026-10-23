@@ -40,7 +40,9 @@ final class FoundationTests: XCTestCase {
         XCTAssertEqual(try reopened.setting("r2.endpoint"),"https://example.invalid")
         let db=try SQLiteDatabase(url:path)
         let tables=try db.rows("SELECT name FROM sqlite_master WHERE type='table'").compactMap { $0["name"] }
-        for table in ["local_media","playback_progress","playback_daily","vocabulary","ai_cache","notes","settings"] {
+        XCTAssertEqual(tables.count,8)
+        XCTAssertFalse(tables.contains("notes"))
+        for table in ["local_folders","local_media","playback_progress","playback_daily","vocabulary","review_events","ai_cache","settings"] {
             XCTAssertTrue(tables.contains(table))
             let columns=try db.rows("PRAGMA table_info(\(table))").compactMap { $0["name"] }
             for field in ["id","created_at","updated_at"] { XCTAssertTrue(columns.contains(field)) }

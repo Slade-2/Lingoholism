@@ -50,16 +50,12 @@ import AVFoundation
         XCTAssertEqual(reads,1);XCTAssertEqual(calls,1);XCTAssertEqual(lookup.ai,.ready("Test context",cached:true))
         lookup.close()
     }
-    func testSharedNotesPersistAndProgressRestoresWithoutSeekCountingStudyTime() async throws {
+    func testProgressRestoresWithoutSeekCountingStudyTime() async throws {
         let (player,store,_)=try await setup();defer { player.unload() }
-        let noteID=UUID().uuidString
-        player.saveNote("one",id:noteID,timeMs:250);player.saveNote("two",id:noteID,timeMs:250)
-        XCTAssertEqual(player.notes.count,1);XCTAssertEqual(player.notes.first?.text,"two")
         player.play();player.seek(0.6);player.pause();player.flush()
         let decorated=try store.decorate([try XCTUnwrap(player.item)])
         XCTAssertEqual(decorated.count,1);XCTAssertEqual(decorated.first?.positionMs,600)
         XCTAssertLessThan(try store.dailySeconds().values.reduce(0,+),0.5)
-        player.deleteNote(try XCTUnwrap(player.notes.first));XCTAssertTrue(try store.notes(mediaID:"test").isEmpty)
     }
     func testInterruptionResumesOnlyWithSystemPermissionAndUnchangedIntent() {
         var session=PlaybackInterruptionSession()

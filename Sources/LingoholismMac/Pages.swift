@@ -113,9 +113,9 @@ struct VideoSkeletonView: View {
             if !cinema {
                 Rectangle().fill(LingoColors.border).frame(width:1)
                 VStack(alignment:.leading,spacing:LingoSpacing.s5) {
-                    ChipBar(values:["字幕","笔记","词汇"],selection:$tab)
-                    if tab == "字幕" { Toggle("英文字幕",isOn:$model.english).onChange(of:model.english) { _,v in model.savePreference("subtitle.en",String(v)) }; Toggle("中文字幕",isOn:$model.chinese).onChange(of:model.chinese) { _,v in model.savePreference("subtitle.zh",String(v)) } }
-                    else { StatePanel(title:tab == "词汇" ? "点词后查看完整词条" : "暂无笔记",detail:tab == "词汇" ? "词典释义、语境解释和原句将在这里同源呈现。" : "时间码笔记将在播放里程碑接入。") }
+                    ChipBar(values:["字幕","词汇"],selection:$tab)
+                    if tab == "字幕" { SubtitleModeButton() }
+                    else { StatePanel(title:"点词后查看完整词条",detail:"词典释义、语境解释和原句将在这里同源呈现。") }
                     Spacer()
                 }.padding(LingoSpacing.s4).frame(width:LingoLayout.inspectorWidth)
             }

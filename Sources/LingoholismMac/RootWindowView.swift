@@ -10,7 +10,7 @@ struct RootWindowView: View {
     @FocusState private var focusedRoute: Route?
     var body: some View {
         HStack(spacing:0) {
-            sidebar.frame(width:LingoLayout.sidebar)
+            sidebar.frame(width:model.sidebarCollapsed ? LingoLayout.sidebarCompact : LingoLayout.sidebar)
             Rectangle().fill(LingoColors.border).frame(width:1)
             VStack(spacing:0) {
                 toolbar.frame(height:LingoLayout.toolbarHeight)
@@ -32,16 +32,19 @@ struct RootWindowView: View {
             .background(Button("") { search=true }.keyboardShortcut("k",modifiers:.command).hidden())
     }
     private var sidebar: some View {
-        VStack(alignment:.leading,spacing:LingoSpacing.s6) {
+        VStack(alignment:model.sidebarCollapsed ? .center : .leading,spacing:LingoSpacing.s6) {
             HStack(spacing:LingoSpacing.s2) {
-                Text("L").font(.system(size:14,weight:.bold)).foregroundStyle(LingoColors.surface).frame(width:28,height:28).background(LingoColors.brandSolid).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
-                Text("Lingoholism").font(LingoTypography.cardTitle)
-            }.padding(.horizontal,LingoSpacing.s2).padding(.top,LingoLayout.toolbarHeight)
+                AppBrandIcon()
+                if !model.sidebarCollapsed { Text("Lingoholism").font(LingoTypography.cardTitle) }
+            }.padding(.horizontal,model.sidebarCollapsed ? 0 : LingoSpacing.s2).padding(.top,LingoLayout.toolbarHeight)
             VStack(spacing:LingoSpacing.s1) {
                 ForEach(Route.navigation) { route in
                     Button { model.route=route } label: {
-                        Label(route.title,systemImage:route.symbol).font(.system(size:13,weight:active(route) ? .semibold : .regular))
-                            .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,LingoSpacing.s3).frame(height:40)
+                        HStack(spacing:LingoSpacing.s2) {
+                            Image(systemName:route.symbol)
+                            if !model.sidebarCollapsed { Text(route.title) }
+                        }.font(.system(size:13,weight:active(route) ? .semibold : .regular))
+                            .frame(maxWidth:.infinity,alignment:model.sidebarCollapsed ? .center : .leading).padding(.horizontal,model.sidebarCollapsed ? 0 : LingoSpacing.s3).frame(height:40)
                             .foregroundStyle(active(route) ? LingoColors.brandText : LingoColors.textSecondary)
                             .background(active(route) || hoveredRoute == route ? LingoColors.brandSoft : .clear).clipShape(RoundedRectangle(cornerRadius:LingoRadius.control))
                             .contentShape(Rectangle())
@@ -51,21 +54,30 @@ struct RootWindowView: View {
                         .focusEffectDisabled()
                         .onHover { hoveredRoute = $0 ? route : nil }
                         .overlay(RoundedRectangle(cornerRadius:LingoRadius.control).stroke(keyboardFocusVisible && focusedRoute == route ? LingoColors.brandText : .clear,lineWidth:2).allowsHitTesting(false))
-                        .accessibilityLabel(route.title).accessibilityAddTraits(active(route) ? .isSelected : [])
+                        .accessibilityLabel(route.title).accessibilityAddTraits(active(route) ? .isSelected : []).help(route.title)
                 }
             }
             Spacer()
-            VStack(alignment:.leading,spacing:LingoSpacing.s2) {
-                Label("\(model.stats.streak) 天",systemImage:"flame").font(LingoTypography.cardTitle)
-                Text("连续学习记录").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
-                if model.reminder && model.due>0 { Text("今天有 \(model.due) 个词待复习").font(LingoTypography.supporting).foregroundStyle(LingoColors.brandText) }
-            }.padding(LingoSpacing.s4).frame(maxWidth:.infinity,alignment:.leading).background(LingoColors.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
-            Label("本地优先 · 自用版",systemImage:"internaldrive").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
+            if model.sidebarCollapsed {
+                Image(systemName:"flame").foregroundStyle(LingoColors.textSecondary).help("连续学习 \(model.stats.streak) 天")
+                Image(systemName:"internaldrive").foregroundStyle(LingoColors.textSecondary).help("本地优先 · 自用版")
+            } else {
+                VStack(alignment:.leading,spacing:LingoSpacing.s2) {
+                    Label("\(model.stats.streak) 天",systemImage:"flame").font(LingoTypography.cardTitle)
+                    Text("连续学习记录").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
+                    if model.reminder && model.due>0 { Text("今天有 \(model.due) 个词待复习").font(LingoTypography.supporting).foregroundStyle(LingoColors.brandText) }
+                }.padding(LingoSpacing.s4).frame(maxWidth:.infinity,alignment:.leading).background(LingoColors.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card))
+                Label("本地优先 · 自用版",systemImage:"internaldrive").font(LingoTypography.supporting).foregroundStyle(LingoColors.textSecondary)
+            }
         }.padding(LingoSpacing.s3).padding(.bottom,LingoSpacing.s3).background(LingoColors.sidebar)
     }
     private func active(_ route: Route) -> Bool { model.route == route || (route == .library && [.video,.word].contains(model.route)) || (route == .podcasts && model.route == .audio) }
     private var toolbar: some View {
         HStack(spacing:LingoSpacing.s4) {
+            Button { model.toggleSidebar() } label: {
+                Image(systemName:"sidebar.left").font(.system(size:16)).frame(width:32,height:32).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(model.sidebarCollapsed ? "展开侧栏" : "收起侧栏")
+                .accessibilityLabel(model.sidebarCollapsed ? "展开侧栏" : "收起侧栏")
             Text("Lingoholism").font(LingoTypography.cardTitle)
             Image(systemName:"chevron.right").foregroundStyle(LingoColors.textTertiary)
             Text(model.route.title).foregroundStyle(LingoColors.textSecondary)
@@ -92,6 +104,23 @@ struct RootWindowView: View {
         case .vocabulary: VocabularyView()
         case .review: ReviewView(session:model.review)
         case .settings: SettingsView()
+        }
+    }
+}
+
+struct AppBrandIcon: View {
+    static let resourceURL: URL? = {
+        if let url=Bundle.main.url(forResource:"Lingoholism",withExtension:"icns") { return url }
+        #if LINGO_VISUAL_QA
+        return URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Lingoholism.icns")
+        #else
+        return nil
+        #endif
+    }()
+    static let image=resourceURL.flatMap { NSImage(contentsOf:$0) }
+    var body: some View {
+        if let image=Self.image {
+            Image(nsImage:image).resizable().scaledToFit().frame(width:28,height:28).help("Lingoholism").accessibilityLabel("Lingoholism")
         }
     }
 }

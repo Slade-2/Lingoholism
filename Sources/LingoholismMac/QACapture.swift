@@ -154,9 +154,6 @@ import LingoCore
                 try? await Task.sleep(for:.seconds(1))
                 let delta=clock.position-position
                 print("PLAYER SEEK delta=\(String(format:"%.3f",delta)) within200ms=\(abs(delta-15)<0.2)")
-                model.playback.saveNote("QA isolated note")
-                if let note=model.playback.notes.first { model.playback.saveNote("Edited",id:note.id,timeMs:note.timeMs);model.playback.deleteNote(note) }
-                print("PLAYER NOTES CRUD empty=\(model.playback.notes.isEmpty)")
             }
         }
         if ProcessInfo.processInfo.arguments.contains("--endurance"),let video=items.first(where:{ $0.source == .local && $0.kind == .video }) {
@@ -202,13 +199,13 @@ import LingoCore
                         model.playback.seek(42)
                         try await Task.sleep(for:.milliseconds(400))
                         model.playback.clock.cueIndex=SubtitleTimeline.activeIndex(at:Int(model.playback.clock.position*1000),in:model.playback.cues)
-                        for (name,en,zh) in [("both",true,true),("english",true,false),("chinese",false,true),("neither",false,false)] {
-                            model.english=en;model.chinese=zh
+                        for (name,mode) in [("both",MacSubtitleMode.bilingual),("english",.english),("chinese",.chinese),("neither",.off)] {
+                            model.setSubtitleMode(mode)
                             try await Task.sleep(for:.milliseconds(100))
                             view.layoutSubtreeIfNeeded()
                             try snapshot(view,size:size,url:output.appendingPathComponent(prefix+"-"+name+".png"))
                         }
-                        model.english=true;model.chinese=true
+                        model.setSubtitleMode(.bilingual)
                     }
                     if arguments.contains("--m5-pages"),route == .word,let word=model.vocabulary.first(where:{ word in !word.explanation.isEmpty && model.playback.cues.contains(where:{$0.english == word.sentenceEN}) }),let cue=model.playback.cues.first(where:{$0.english == word.sentenceEN}),let token=SubtitleTokenizer.tokens(cue.english).first(where:{ $0.isWord && ((try? model.dictionary?.lookup($0.text))?.word == word.lemma) }) {
                         model.playback.clock.position=Double(cue.startMs)/1000+0.1;model.playback.clock.cueIndex=model.playback.cues.firstIndex(where:{$0.id == cue.id})
@@ -234,7 +231,7 @@ import LingoCore
                     }
                     if arguments.contains("--lookup-states"),route == .audio,let item=model.selectedMedia {
                         await model.playback.load(item,model:model)
-                        model.english=true;model.chinese=true
+                        model.setSubtitleMode(.bilingual)
                         for target in ["it's","gonna"] {
                             guard let cue=model.playback.cues.first(where:{ SubtitleTokenizer.tokens($0.english).contains(where:{ $0.text.lowercased() == target }) }),let token=SubtitleTokenizer.tokens(cue.english).first(where:{$0.text.lowercased() == target}) else { continue }
                             model.playback.seek(Double(cue.startMs)/1000+0.1)
@@ -249,7 +246,7 @@ import LingoCore
                     }
                     if arguments.contains("--hover-states"),[Route.video,.audio].contains(route),let item=model.selectedMedia {
                         if route == .audio { await model.playback.load(item,model:model) }
-                        model.english=true;model.chinese=true
+                        model.setSubtitleMode(.bilingual)
                         let candidates=model.playback.cues
                         var target: (BilingualCue,SubtitleToken)?
                         for cue in candidates.prefix(100) {

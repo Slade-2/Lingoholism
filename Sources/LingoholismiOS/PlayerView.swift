@@ -6,7 +6,6 @@ struct IOSPlayerPage: View {
     @EnvironmentObject private var model: IOSAppModel
     @Environment(\.lingoTheme) private var theme
     let item: ContentItem
-    @State private var section="字幕"
     @State private var fullscreen=false
     @StateObject private var chrome=IOSVideoControlsState()
     var body: some View {
@@ -28,10 +27,7 @@ struct IOSPlayerPage: View {
             }
             if item.kind == .video { IOSCurrentSubtitle(coordinator:model.playback) }
             PlayerStatus(coordinator:model.playback,retry:{ Task { await model.loadPlayer(item,force:true) } })
-            Picker("学习内容",selection:$section) { Text("字幕").tag("字幕");Text("笔记").tag("笔记") }
-                .pickerStyle(.segmented).padding(LingoSpacing.pageHorizontal)
-            if section == "字幕" { IOSTranscript(coordinator:model.playback) }
-            else { IOSNotes(coordinator:model.playback) }
+            IOSTranscript(coordinator:model.playback)
         }.animation(.easeInOut(duration:0.2),value:chrome.visible)
         }.background(theme.canvas).navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
             .task(id:item.id) { await model.loadPlayer(item) }
@@ -237,7 +233,7 @@ struct IOSTranscript: View {
                 if !following { Button("回到当前句") { following=true }.buttonStyle(LingoButtonStyle()) }
             }.padding(.horizontal,LingoSpacing.pageHorizontal)
             IOSSubtitlePreferences()
-            if coordinator.cues.isEmpty { EmptyState(title:"暂无可用字幕",detail:"仍可使用播放控制和笔记。",symbol:"captions.bubble").padding(LingoSpacing.pageHorizontal);Spacer() }
+            if coordinator.cues.isEmpty { EmptyState(title:"暂无可用字幕",detail:"仍可使用播放控制。",symbol:"captions.bubble").padding(LingoSpacing.pageHorizontal);Spacer() }
             else {
                 ScrollViewReader { proxy in
                     ScrollView {

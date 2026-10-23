@@ -37,8 +37,9 @@ struct SettingsView: View {
                         statusRow(model.deepSeekStatus)
                     }
                     group("播放与字幕") {
-                        toggleRow("默认英文字幕",detail:"与视频学习页字幕开关保持一致",value:$model.english,key:"subtitle.en")
-                        toggleRow("默认中文字幕",detail:"独立控制中文叠层",value:$model.chinese,key:"subtitle.zh")
+                        fieldRow("字幕显示",detail:"仅控制播放器当前句；默认双语，右侧逐句列表始终双语") {
+                            SubtitleModeButton()
+                        }
                         fieldRow("默认播放速度",detail:"即时调整播放速度，不改变音调") {
                             Picker("默认播放速度",selection:$model.speed) { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag($0) } }.labelsHidden().frame(width:110).onChange(of:model.speed) { _,v in model.savePreference("playback.speed",String(v)) }
                         }

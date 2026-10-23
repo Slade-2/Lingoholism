@@ -35,7 +35,7 @@ import LingoCore
             do { try loadContentCache() }
             catch { remoteIndex=nil;cachedIndex=false }
             try rebuildContent()
-            let secrets=try await KeychainReader.load()
+            let secrets=try await MacKeychainStore.loadAsync()
             savedAccess = !secrets.accessKeyID.isEmpty; savedSecret = !secrets.secretAccessKey.isEmpty; savedDeepSeek = !secrets.deepSeekKey.isEmpty
             let connection=R2Connection(configuration:requestedConfiguration,secrets:secrets)
             guard let cache=contentCache else { throw LingoError.message("内容缓存无法打开。") }
@@ -137,9 +137,5 @@ import LingoCore
                 try store?.saveLocal(updated);try rebuildContent()
             } catch { contentErrorIsLocal=true;contentError=error.localizedDescription }
         }
-    }
-    func openContent(_ item: ContentItem) {
-        lookup.close(allowResume:false);lookup.hideHover()
-        selectedMedia=item;route=item.kind == .audio ? .audio : .video
     }
 }

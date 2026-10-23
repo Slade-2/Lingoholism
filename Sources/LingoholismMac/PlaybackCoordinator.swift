@@ -28,7 +28,7 @@ typealias PlaybackClock = LingoCore.PlaybackClock
                     catch { failures.append("\(label)字幕无法读取") }
                 }
             } else {
-                let config=model.configuration,secrets=try await KeychainReader.load()
+                let config=model.configuration,secrets=try await MacKeychainStore.loadAsync()
                 url=try R2Signer.signedGET(configuration:config,secrets:secrets,key:item.mediaKey)
                 let connection=R2Connection(configuration:config,secrets:secrets)
                 guard let cache=model.contentCache,let index=model.remoteIndex,let raw=index.items.first(where:{ model.remoteMediaID($0.id) == item.id }) else { throw LingoError.message("索引不可用，请刷新资料库。") }
@@ -40,7 +40,7 @@ typealias PlaybackClock = LingoCore.PlaybackClock
             }
 
                 return PlaybackMedia(url:url,english:english,chinese:chinese,failures:failures,scopes:scopes,refreshURL:item.source == .r2 ? {
-                    let secrets=try await KeychainReader.load()
+                    let secrets=try await MacKeychainStore.loadAsync()
                     return try R2Signer.signedGET(configuration:model.configuration,secrets:secrets,key:item.mediaKey)
                 } : nil)
             } catch { for url in scopes { url.stopAccessingSecurityScopedResource() };throw error }

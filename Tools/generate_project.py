@@ -22,6 +22,10 @@ for path in ['DictionaryData/ecdict.sqlite','Resources/ECDICT-LICENSE.txt','Reso
  if key not in filekeys:
   filekeys.append(key);obj(key,f'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "{path}"; sourceTree = SOURCE_ROOT;')
  build='iosbuild'+path;iosresources.append(build);obj(build,f'isa = PBXBuildFile; fileRef = {ident(key)};')
+obj('keychainServiceFile','isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; path = "build/KeychainService.xpc"; sourceTree = SOURCE_ROOT;')
+filekeys.append('keychainServiceFile')
+obj('keychainServiceBuild',f'isa = PBXBuildFile; fileRef = {ident("keychainServiceFile")};')
+obj('embedKeychain',f'isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = "$(CONTENTS_FOLDER_PATH)/XPCServices"; dstSubfolderSpec = 16; files = {refs(["keychainServiceBuild"])}; runOnlyForDeploymentPostprocessing = 0; name = "Embed Keychain Service";')
 obj('package','isa = XCLocalSwiftPackageReference; relativePath = .;')
 for p in ['mac','ios']:
  obj('product'+p,f'isa = PBXFileReference; explicitFileType = wrapper.application; path = "Lingoholism{ "" if p=="mac" else "iOS" }.app"; sourceTree = BUILT_PRODUCTS_DIR;')
@@ -41,11 +45,11 @@ for p in ['mac','ios']:
    settings.update(SUPPORTED_PLATFORMS='iphoneos iphonesimulator',SDKROOT='iphoneos',IPHONEOS_DEPLOYMENT_TARGET='17.0',TARGETED_DEVICE_FAMILY='1',GENERATE_INFOPLIST_FILE='NO',INFOPLIST_FILE='Resources/LingoholismiOS-Info.plist',ASSETCATALOG_COMPILER_APPICON_NAME='AppIcon',SUPPORTS_MACCATALYST='NO',SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD='NO',ENABLE_TESTABILITY='YES' if config=='Debug' else 'NO')
   obj(key,'isa = XCBuildConfiguration; name = '+config+'; buildSettings = { '+ ' '.join(f'{k} = "{v}";' for k,v in settings.items())+' };')
  obj('config'+p,f'isa = XCConfigurationList; buildConfigurations = {refs(configs)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
- obj('target'+p,f'isa = PBXNativeTarget; buildConfigurationList = {ident("config"+p)}; buildPhases = {refs(["sources"+p,"frameworks"+p,"resources"+p])}; buildRules = (); dependencies = (); name = {"LingoholismMac" if p=="mac" else "LingoholismiOS"}; packageProductDependencies = {refs(["dependency"+p])}; productName = Lingoholism; productReference = {ident("product"+p)}; productType = "com.apple.product-type.application";')
+ obj('target'+p,f'isa = PBXNativeTarget; buildConfigurationList = {ident("config"+p)}; buildPhases = {refs(["sources"+p,"frameworks"+p,"resources"+p]+(["embedKeychain"] if p=="mac" else []))}; buildRules = (); dependencies = (); name = {"LingoholismMac" if p=="mac" else "LingoholismiOS"}; packageProductDependencies = {refs(["dependency"+p])}; productName = Lingoholism; productReference = {ident("product"+p)}; productType = "com.apple.product-type.application";')
 # Hosted iOS core tests and real navigation UI tests. Neither embeds fixture media in the App.
 testproducts=[]
 for name,paths,ui in [
- ('LingoholismiOSTests',['Tests/LingoCoreTests/IOSFoundationTests.swift','Tests/LingoCoreTests/MediaCacheTests.swift','Tests/LingoCoreTests/ProgressiveMediaTests.swift','Tests/LingoCoreTests/PlayerIntegrationTests.swift','Tests/LingoCoreTests/PlaybackControlTests.swift','Tests/LingoCoreTests/LookupPlaybackSessionTests.swift','Tests/LingoCoreTests/KeychainTests.swift','Tests/LingoholismiOSTests/BundledDictionaryTests.swift','Tests/LingoholismiOSTests/AppPreferenceTests.swift','Tests/LingoCoreTests/ReviewParityTests.swift','Tests/LingoholismiOSTests/VocabularyReviewTests.swift'],False),
+ ('LingoholismiOSTests',['Tests/LingoCoreTests/IOSFoundationTests.swift','Tests/LingoCoreTests/UserStoreMigrationTests.swift','Tests/LingoCoreTests/MediaCacheTests.swift','Tests/LingoCoreTests/ProgressiveMediaTests.swift','Tests/LingoCoreTests/PlayerIntegrationTests.swift','Tests/LingoCoreTests/PlaybackControlTests.swift','Tests/LingoCoreTests/LookupPlaybackSessionTests.swift','Tests/LingoCoreTests/KeychainTests.swift','Tests/LingoholismiOSTests/BundledDictionaryTests.swift','Tests/LingoholismiOSTests/AppPreferenceTests.swift','Tests/LingoCoreTests/ReviewParityTests.swift','Tests/LingoholismiOSTests/VocabularyReviewTests.swift'],False),
  ('LingoholismiOSUITests',['Tests/LingoholismiOSUITests/NavigationTests.swift'],True)]:
  testbuilds=[]
  for path in paths:

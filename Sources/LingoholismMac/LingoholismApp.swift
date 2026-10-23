@@ -1,7 +1,16 @@
 import SwiftUI
 import AppKit
 
-@main struct LingoholismApp: App {
+@main @MainActor enum LingoholismMain {
+    static func main() {
+        let args=ProcessInfo.processInfo.arguments
+        if args.contains("--keychain-audit") {
+            MacKeychainStore.diagnostic(direct:args.contains("--legacy-direct"));return
+        }
+        LingoholismApp.main()
+    }
+}
+struct LingoholismApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model=AppModel()
     var body: some Scene {

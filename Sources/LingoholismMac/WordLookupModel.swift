@@ -34,7 +34,7 @@ import LingoCore
     private let worker=DictionaryWorker()
     private let loadSecrets: () async throws -> ServiceSecrets
     private let requestExplanation: (String,String,String) async throws -> String
-    init(loadSecrets: @escaping () async throws -> ServiceSecrets = { try await KeychainReader.load() },requestExplanation: @escaping (String,String,String) async throws -> String = { key,word,sentence in try await DeepSeekExplainer(apiKey:key).explain(lemma:word,sentence:sentence) }) {
+    init(loadSecrets: @escaping () async throws -> ServiceSecrets = { try await MacKeychainStore.loadAsync() },requestExplanation: @escaping (String,String,String) async throws -> String = { key,word,sentence in try await DeepSeekExplainer(apiKey:key).explain(lemma:word,sentence:sentence) }) {
         self.loadSecrets=loadSecrets;self.requestExplanation=requestExplanation
     }
     private let speech=AVSpeechSynthesizer()

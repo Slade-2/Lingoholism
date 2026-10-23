@@ -10,7 +10,8 @@ public final class UserStore {
             if !columns.contains(where: { $0["name"] == "managed_filename" }) {
                 try database.execute("ALTER TABLE local_media ADD COLUMN managed_filename TEXT")
             }
-            try database.execute("PRAGMA user_version = 4")
+            try database.execute("DROP TABLE IF EXISTS notes")
+            try database.execute("PRAGMA user_version = 5")
         }
     }
     public func setting(_ key: String) throws -> String? {
@@ -62,7 +63,7 @@ public final class UserStore {
             try database.execute("DELETE FROM local_media WHERE id=?",[id])
             try database.execute("DELETE FROM playback_progress WHERE media_id=?",[id])
         }
-        // Daily learning time, notes and vocabulary source IDs remain as historical learning records.
+        // Daily learning time and vocabulary source IDs remain as historical learning records.
     }
     public func setDuration(mediaID: String,milliseconds: Int) throws {
         guard milliseconds>0 else { return }
@@ -99,19 +100,6 @@ public final class UserStore {
             }
         }
     }
-    public struct Note: Identifiable,Equatable {
-        public let id: String
-        public let timeMs: Int
-        public let text: String
-    }
-    public func notes(mediaID: String) throws -> [Note] {
-        try database.rows("SELECT * FROM notes WHERE media_id=? ORDER BY time_ms",[mediaID]).map { Note(id:$0["id"]!,timeMs:Int($0["time_ms"] ?? "0") ?? 0,text:$0["text"] ?? "") }
-    }
-    public func saveNote(id: String = UUID().uuidString,mediaID: String,timeMs: Int,text: String) throws {
-        let stamp=ISO8601DateFormatter().string(from:Date())
-        try database.execute("INSERT INTO notes (id,created_at,updated_at,media_id,time_ms,text) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,updated_at=excluded.updated_at",[id,stamp,stamp,mediaID,String(timeMs),text])
-    }
-    public func deleteNote(id: String) throws { try database.execute("DELETE FROM notes WHERE id=?",[id]) }
     public func cachedExplanation(lemma: String,sentence: String) throws -> String? {
         try database.rows("SELECT explanation FROM ai_cache WHERE context_hash=? AND model=?",[ContextCacheKey.make(lemma:lemma,sentence:sentence),DeepSeekConnection.model]).first?["explanation"]
     }
@@ -157,7 +145,7 @@ public final class UserStore {
         let row=try database.rows("SELECT COUNT(*) AS ratings,COUNT(DISTINCT vocabulary_id) AS words FROM review_events WHERE created_at>=? AND created_at<?",[formatter.string(from:start),formatter.string(from:end)]).first
         return ReviewSummary(ratings:Int(row?["ratings"] ?? "0") ?? 0,words:Int(row?["words"] ?? "0") ?? 0)
     }
-    public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","player.subtitle.en","player.subtitle.zh","playback.speed","cache.media.limit","lookup.pause","transcript.follow","review.reminder"]
+    public static let allowedSettings: Set<String> = ["r2.endpoint","r2.bucket","r2.lastSync","r2.status","subtitle.en","subtitle.zh","player.subtitle.en","player.subtitle.zh","playback.speed","cache.media.limit","lookup.pause","transcript.follow","review.reminder","mac.subtitle.mode","mac.transcript.fraction"]
     private static let identity = "id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL"
     private static let schema = [
         "CREATE TABLE IF NOT EXISTS local_folders (\(identity), path_hash TEXT NOT NULL UNIQUE, bookmark BLOB NOT NULL)",
@@ -167,9 +155,7 @@ public final class UserStore {
         "CREATE TABLE IF NOT EXISTS vocabulary (\(identity), lemma TEXT NOT NULL UNIQUE COLLATE NOCASE, display_form TEXT NOT NULL, phonetic TEXT, part_of_speech TEXT, meaning_zh TEXT, definition_en TEXT, ai_explanation TEXT, sentence_en TEXT, sentence_zh TEXT, source_media_id TEXT, source_cue_id TEXT, sentence_start_ms INTEGER, sentence_end_ms INTEGER, starred INTEGER NOT NULL DEFAULT 0, review_state TEXT NOT NULL DEFAULT 'new', due_at TEXT NOT NULL, interval_seconds REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, repetitions INTEGER NOT NULL DEFAULT 0, lapses INTEGER NOT NULL DEFAULT 0, last_reviewed_at TEXT)",
         "CREATE TABLE IF NOT EXISTS review_events (\(identity), vocabulary_id TEXT NOT NULL, rating TEXT NOT NULL, previous_due_at TEXT NOT NULL, next_due_at TEXT NOT NULL, interval_seconds REAL NOT NULL)",
         "CREATE TABLE IF NOT EXISTS ai_cache (\(identity), context_hash TEXT NOT NULL UNIQUE, lemma TEXT NOT NULL, sentence TEXT NOT NULL, explanation TEXT NOT NULL, model TEXT NOT NULL)",
-        "CREATE TABLE IF NOT EXISTS notes (\(identity), media_id TEXT NOT NULL, time_ms INTEGER NOT NULL CHECK(time_ms>=0), text TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS settings (\(identity), key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)",
-        "CREATE INDEX IF NOT EXISTS vocabulary_due ON vocabulary(due_at)",
-        "CREATE INDEX IF NOT EXISTS notes_media ON notes(media_id,time_ms)"
+        "CREATE INDEX IF NOT EXISTS vocabulary_due ON vocabulary(due_at)"
     ]
 }
