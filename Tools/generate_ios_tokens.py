@@ -11,7 +11,7 @@ out+=['    let transparent: Color','    static let light = Self(']
 for name,value in colors.items():
  n=int(value[1:],16)
  out.append(f'        {name}: Color(.sRGB, red: {(n>>16)&255}/255.0, green: {(n>>8)&255}/255.0, blue: {n&255}/255.0, opacity: 1),')
-out+=['        transparent: .clear)', '    var audioFill: Color { success.opacity(0.12) }','    var warningFill: Color { warning.opacity(0.14) }','}', '', 'private struct LingoPaletteKey: EnvironmentKey { static let defaultValue = LingoPalette.light }','extension EnvironmentValues {','    var lingoTheme: LingoPalette {','        get { self[LingoPaletteKey.self] }','        set { self[LingoPaletteKey.self] = newValue }','    }','}']
+out+=['        transparent: .clear)', '    var playerCurrentText: Color { Color(.sRGB, red: 0, green: 109/255.0, blue: 186/255.0, opacity: 1) }', '    var mediaOverlayText: Color { Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1) }', '    var mediaOverlayInk: Color { Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1) }', '    var audioFill: Color { success.opacity(0.12) }','    var warningFill: Color { warning.opacity(0.14) }','}', '', 'private struct LingoPaletteKey: EnvironmentKey { static let defaultValue = LingoPalette.light }','extension EnvironmentValues {','    var lingoTheme: LingoPalette {','        get { self[LingoPaletteKey.self] }','        set { self[LingoPaletteKey.self] = newValue }','    }','}']
 for group,name in [('spacing','LingoSpacing'),('radii','LingoRadius'),('controls','LingoControl')]:
  out.append(f'enum {name} {{')
  for key,value in geometry[group].items():

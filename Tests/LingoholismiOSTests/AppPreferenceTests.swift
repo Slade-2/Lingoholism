@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import AVFoundation
 import LingoCore
 @testable import LingoholismiOS
 
@@ -67,10 +69,10 @@ import LingoCore
         try store.setSetting("subtitle.en",value:"false");try store.setSetting("subtitle.zh",value:"true")
         let model=IOSAppModel(dataDirectory:user,cacheDirectory:cache)
         XCTAssertFalse(model.playerEnglish);XCTAssertTrue(model.playerChinese)
-        model.playerEnglish=true;model.playerChinese=false
+        model.cyclePlayerSubtitles();model.cyclePlayerSubtitles();model.cyclePlayerSubtitles()
         XCTAssertFalse(model.english);XCTAssertTrue(model.chinese)
-        XCTAssertEqual(try store.setting("player.subtitle.en"),"true")
-        XCTAssertEqual(try store.setting("player.subtitle.zh"),"false")
+        XCTAssertEqual(try store.setting("player.subtitle.mode"),"english")
+        XCTAssertNil(try store.setting("player.subtitle.en"));XCTAssertNil(try store.setting("player.subtitle.zh"))
         model.english=true;model.chinese=false;model.clearMediaCache()
         let reopened=IOSAppModel(dataDirectory:user,cacheDirectory:cache)
         XCTAssertTrue(reopened.playerEnglish);XCTAssertFalse(reopened.playerChinese)
@@ -99,7 +101,8 @@ import LingoCore
         let state=IOSVideoControlsState(now:{0})
         state.expire(at:100);XCTAssertTrue(state.visible)
         state.playing(true);state.holding(true);state.expire(at:100);XCTAssertTrue(state.visible)
-        state.holding(false);XCTAssertEqual(state.deadline,3)
+        state.holding(true,reason:"transcript");state.holding(false);state.expire(at:100);XCTAssertTrue(state.visible)
+        state.holding(false,reason:"transcript");XCTAssertEqual(state.deadline,3)
         state.lookup(true);state.expire(at:100);XCTAssertTrue(state.visible)
         state.lookup(false);XCTAssertEqual(state.deadline,3)
         state.playing(false);state.expire(at:100);state.toggle();XCTAssertTrue(state.visible);XCTAssertNil(state.deadline)
@@ -111,6 +114,410 @@ import LingoCore
         try await Task.sleep(for:.seconds(3.3))
         XCTAssertFalse(state.visible)
         state.playing(false);XCTAssertTrue(state.visible)
+    }
+
+    func testFourLegacyPlayerCombinationsMigrateWithoutChangingOtherKeys() throws {
+        for (en,zh,mode) in [(true,true,IOSSubtitleMode.bilingual),(true,false,.english),(false,true,.chinese),(false,false,.off)] {
+            let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at:root) }
+            try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
+            let store=try UserStore(url:root.appendingPathComponent("user.sqlite"))
+            let old=["player.subtitle.en":String(en),"player.subtitle.zh":String(zh),"subtitle.en":String(!en),"subtitle.zh":String(!zh),"lookup.pause":"false","transcript.follow":"false","playback.speed":"1.25"]
+            for (key,value) in old { try store.setSetting(key,value:value) }
+            let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+            XCTAssertEqual(model.playerSubtitleMode,mode);XCTAssertEqual(model.playerEnglish,en);XCTAssertEqual(model.playerChinese,zh)
+            XCTAssertEqual(try store.setting("player.subtitle.mode"),mode.rawValue)
+            for (key,value) in old { XCTAssertEqual(try store.setting(key),value,key) }
+            model.cyclePlayerSubtitles()
+            XCTAssertEqual(IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache")).playerSubtitleMode,mode.next)
+            for (key,value) in old { XCTAssertEqual(try store.setting(key),value,key) }
+        }
+    }
+    func testSubtitleCycleDefaultsAndSavedModeTakesPrecedence() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        XCTAssertEqual(model.playerSubtitleMode,.bilingual)
+        for (mode,en,zh) in [(IOSSubtitleMode.english,true,false),(.chinese,false,true),(.off,false,false),(.bilingual,true,true)] {
+            model.cyclePlayerSubtitles();XCTAssertEqual(model.playerSubtitleMode,mode);XCTAssertEqual(model.playerEnglish,en);XCTAssertEqual(model.playerChinese,zh)
+            XCTAssertEqual(IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache")).playerSubtitleMode,mode)
+        }
+        try model.repository?.store.setSetting("player.subtitle.en",value:"false")
+        try model.repository?.store.setSetting("player.subtitle.zh",value:"false")
+        XCTAssertEqual(IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache")).playerSubtitleMode,.bilingual)
+    }
+    private func layoutCues() -> [BilingualCue] {
+        SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\nOne sentence\n\n2\n00:00:03,000 --> 00:00:04,000\nNext sentence"),chinese:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\n第一句\n\n2\n00:00:03,000 --> 00:00:04,000\n第二句"))
+    }
+    func testTranscriptRetainsCompletedRowUntilNextCueStarts() {
+        let cues=layoutCues()
+        for (time,index,fraction) in [(0.999,nil,0.0),(1,0,0),(1.5,0,0.5),(2,0,1),(2.999,0,1),(3,1,0),(3.5,1,0.5),(4,nil,0),(1.25,0,0.25)] as [(Double,Int?,Double)] {
+            let current=IOSTranscriptFrame(position:time,cues:cues).index
+            XCTAssertEqual(current,index)
+            if let current { XCTAssertEqual(IOSTranscriptFrame.progress(position:time,cue:cues[current]),fraction,accuracy:0.000001) }
+        }
+        XCTAssertNil(IOSTranscriptFrame(position:.nan,cues:cues).index)
+        XCTAssertNil(SubtitleTimeline.activeIndex(at:2500,in:cues),"Captions must still disappear in a gap")
+    }
+    func testProgressLayerInterpolatesAndFreezesInGapAndPause() throws {
+        let view=IOSProgressFillView(frame:CGRect(x:0,y:0,width:200,height:80))
+        view.configure(fraction:0.25,remaining:1.5,playing:true,base:.white,color:.blue)
+        let animation=try XCTUnwrap(view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)
+        XCTAssertEqual(animation.fromValue as? Double,50);XCTAssertEqual(animation.toValue as? Double,200);XCTAssertEqual(animation.duration,1.5)
+        view.configure(fraction:1,remaining:0,playing:true,base:.white,color:.blue)
+        XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,200)
+        view.configure(fraction:0.3,remaining:1,playing:false,base:.white,color:.blue)
+        XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,60)
+    }
+    func testTranscriptFillDenseSamplesAcrossVariableCueDurationsAndGaps() throws {
+        let intervals=[(1_000,1_600),(2_100,4_100),(7_100,8_300)]
+        func timestamp(_ ms:Int)->String { String(format:"00:00:%02d,%03d",ms/1000,ms%1000) }
+        let english=intervals.enumerated().map { index,pair in "\(index+1)\n\(timestamp(pair.0)) --> \(timestamp(pair.1))\nEN-\(index+1)" }.joined(separator:"\n\n")
+        let chinese=intervals.enumerated().map { index,pair in "\(index+1)\n\(timestamp(pair.0)) --> \(timestamp(pair.1))\n中-\(index+1)" }.joined(separator:"\n\n")
+        let cues=SubtitleTimeline.merge(english:SRTParser.parse(english),chinese:SRTParser.parse(chinese))
+        XCTAssertEqual(cues.map { $0.endMs-$0.startMs },[600,2_000,1_200])
+        XCTAssertEqual(cues[1].startMs-cues[0].endMs,500)
+        XCTAssertEqual(cues[2].startMs-cues[1].endMs,3_000)
+        var samples=0
+        for ms in stride(from:990,through:8_310,by:10) {
+            let position=Double(ms)/1000
+            let frame=IOSTranscriptFrame(position:position,cues:cues)
+            let active=intervals.firstIndex { ms >= $0.0 && ms < $0.1 }
+            let expected=active ?? intervals.indices.last(where:{ intervals[$0].1 <= ms && $0+1<intervals.count && ms<intervals[$0+1].0 })
+            XCTAssertEqual(frame.index,expected,"position=\(ms)ms")
+            if let expected {
+                let cue=cues[expected]
+                let expectedFraction=min(1,max(0,Double(ms-cue.startMs)/Double(cue.endMs-cue.startMs)))
+                XCTAssertEqual(IOSTranscriptFrame.progress(position:position,cue:cue),expectedFraction,accuracy:0.000001,"position=\(ms)ms")
+            }
+            samples+=1
+        }
+        XCTAssertGreaterThan(samples,700)
+        let paused=IOSProgressFillView(frame:CGRect(x:0,y:0,width:200,height:48))
+        paused.configure(fraction:0.75,remaining:0,playing:false,base:.white,color:.blue)
+        XCTAssertNil(paused.fill.animation(forKey:"cue-progress"));XCTAssertEqual(paused.fill.bounds.width,150)
+        paused.configure(fraction:0.25,remaining:0,playing:false,base:.white,color:.blue) // seek recomputes from the new media position
+        XCTAssertNil(paused.fill.animation(forKey:"cue-progress"));XCTAssertEqual(paused.fill.bounds.width,50)
+        print("iOS transcript fill: \(samples) samples at 10ms across 0.6/2.0/1.2s cues and 0.5/3.0s gaps; pause and seek widths verified")
+    }
+    func testIOSSubtitleAndTranscriptPairingAt669DenseBoundaries() {
+        func stamp(_ ms:Int)->String { String(format:"%02d:%02d:%02d,%03d",ms/3_600_000,ms/60_000%60,ms/1_000%60,ms%1_000) }
+        let english=(0..<669).map { index in
+            let start=806_040+index*640
+            return "\(index+1)\n\(stamp(start)) --> \(stamp(start+600))\nEN-\(index+1)"
+        }.joined(separator:"\n\n")
+        let chinese=(0..<669).map { index in
+            let start=806_039+index*640 // 1ms earlier than English, a synthetic boundary skew
+            return "\(index+1)\n\(stamp(start)) --> \(stamp(start+599))\n中-\(index+1)"
+        }.joined(separator:"\n\n")
+        let en=SRTParser.parse(english),zh=SRTParser.parse(chinese)
+        let cues=SubtitleTimeline.merge(english:en,chinese:zh),chineseCues=SubtitleTimeline.merge(english:[],chinese:zh)
+        XCTAssertEqual(cues.count,669);XCTAssertEqual(chineseCues.count,669)
+        XCTAssertNil(IOSPlayerSubtitleFrame(position:806.679,cues:cues).cue)
+        let second=IOSPlayerSubtitleFrame(position:806.680,cues:cues)
+        XCTAssertEqual(second.index,1);XCTAssertEqual(second.cue?.english,"EN-2");XCTAssertEqual(second.cue?.chinese,"中-2")
+        var mismatches:[String]=[],mismatchCount=0,samples=0
+        func sample(_ ms:Int) {
+            let position=Double(ms)/1000
+            let frame=IOSPlayerSubtitleFrame(position:position,cues:cues)
+            let overlayEnglish=frame.cue?.english.isEmpty == false ? frame.index : nil
+            let overlayChinese=frame.cue?.chinese.isEmpty == false ? frame.index : nil
+            XCTAssertEqual(frame.index,SubtitleTimeline.activeIndex(at:ms,in:cues))
+            let list=IOSTranscriptFrame.index(position:position,cues:cues)
+            if (overlayEnglish == nil) != (overlayChinese == nil) || (overlayEnglish != nil && overlayEnglish != overlayChinese) || (overlayEnglish != nil && list != overlayEnglish) {
+                mismatchCount+=1
+                if mismatches.count<5 { mismatches.append("\(ms)ms: overlay EN=\(String(describing:overlayEnglish)) ZH=\(String(describing:overlayChinese)); list=\(String(describing:list))") }
+            }
+            samples+=1
+        }
+        let first=cues[0].startMs,last=cues[cues.count-1].endMs
+        for cue in cues { for ms in [cue.startMs-1,cue.startMs,cue.startMs+1,cue.endMs-1,cue.endMs,cue.endMs+1] { sample(ms) } }
+        for ms in stride(from:first-1,through:last+40,by:10) { sample(ms) }
+        XCTAssertGreaterThan(samples,46_000)
+        print("iOS paired-caption boundary sweep: \(samples) samples, \(mismatchCount) mismatches; first: \(mismatches.joined(separator:"; "))")
+        XCTAssertTrue(mismatches.isEmpty,"iOS overlay/list pairing mismatch in synthetic 1ms-skew timeline: \(mismatches.joined(separator:"; "))")
+    }
+    func testFollowOnlyAnimatesPlayingAdjacentSentence() {
+        XCTAssertTrue(IOSTranscriptFollowMotion.animate(from:0,to:1,playing:true))
+        for (old,new,playing) in [(nil,1,true),(0,3,true),(1,0,true),(0,1,false)] as [(Int?,Int?,Bool)] { XCTAssertFalse(IOSTranscriptFollowMotion.animate(from:old,to:new,playing:playing)) }
+        let shared=IOSTranscriptFollowState();shared.following=false
+        XCTAssertFalse(shared.following);shared.following=true;XCTAssertTrue(shared.following)
+    }
+    func testTranscriptRowRendersBothLanguagesInEveryPlayerModeAndLegacyListState() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache")),cues=layoutCues()
+        model.playback.freezeClockForPreview();model.playback.cues=cues
+        model.english=false;model.chinese=false
+        func render(_ cue: BilingualCue) throws -> Data {
+            let renderer=ImageRenderer(content:IOSTranscriptRow(cue:cue,index:0,coordinator:model.playback).environmentObject(model).frame(width:340))
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        let bilingual=try render(cues[0])
+        let englishOnly=SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\nOne sentence"),chinese:[])[0]
+        let chineseOnly=SubtitleTimeline.merge(english:[],chinese:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\n第一句"))[0]
+        XCTAssertNotEqual(bilingual,try render(englishOnly));XCTAssertNotEqual(bilingual,try render(chineseOnly))
+        for _ in IOSSubtitleMode.allCases { model.cyclePlayerSubtitles();XCTAssertEqual(try render(cues[0]),bilingual) }
+    }
+
+    func testPlayerSubtitleCycleChangesRenderedVisibilityOnly() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache")),cues=layoutCues()
+        model.playback.freezeClockForPreview();model.playback.cues=cues;model.playback.chineseCues=cues
+        model.playback.clock.position=1.5
+        func render() throws -> Data {
+            let renderer=ImageRenderer(content:IOSCurrentSubtitle(coordinator:model.playback).environmentObject(model).frame(width:320,height:160,alignment:.bottom))
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        var rendered:[IOSSubtitleMode:Data]=[.bilingual:try render()]
+        for expected in [IOSSubtitleMode.english,.chinese,.off,.bilingual] {
+            model.cyclePlayerSubtitles();XCTAssertEqual(model.playerSubtitleMode,expected)
+            rendered[expected]=try render()
+        }
+        XCTAssertNotEqual(rendered[.bilingual],rendered[.english])
+        XCTAssertNotEqual(rendered[.english],rendered[.chinese])
+        XCTAssertNotEqual(rendered[.off],rendered[.bilingual])
+        XCTAssertEqual(try model.repository?.store.setting("player.subtitle.mode"),"bilingual")
+    }
+
+    func testLongSubtitleWrappingAtAccessibilityDynamicType() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        let long=String(repeating:"A deliberately long English sentence with searchable words ",count:18)
+        let chinese=String(repeating:"这是用于大字体冒烟测试的中文翻译。",count:12)
+        let enCue=try XCTUnwrap(SRTParser.parse("1\n00:00:01,000 --> 00:00:04,000\n"+long).first)
+        let zhCue=try XCTUnwrap(SRTParser.parse("1\n00:00:01,000 --> 00:00:04,000\n"+chinese).first)
+        let cue=try XCTUnwrap(SubtitleTimeline.merge(english:[enCue],chinese:[zhCue]).first)
+        model.playback.freezeClockForPreview();model.playback.cues=[cue];model.playback.chineseCues=SubtitleTimeline.merge(english:[],chinese:[zhCue])
+        let row=ImageRenderer(content:IOSTranscriptRow(cue:cue,index:0,coordinator:model.playback).environmentObject(model).environment(\.dynamicTypeSize,.accessibility5).frame(width:320,alignment:.leading))
+        row.scale=1;row.proposedSize=ProposedViewSize(width:320,height:nil)
+        let rowImage=try XCTUnwrap(row.uiImage)
+        XCTAssertLessThanOrEqual(rowImage.size.width,320)
+        XCTAssertGreaterThan(rowImage.size.height,300,"Long transcript row should wrap instead of clipping to one line")
+        model.playback.clock.position=2
+        let overlay=ImageRenderer(content:IOSCurrentSubtitle(coordinator:model.playback).environmentObject(model).environment(\.dynamicTypeSize,.accessibility5).frame(width:320,height:480,alignment:.bottom))
+        overlay.scale=1
+        let overlayImage=try XCTUnwrap(overlay.uiImage)
+        XCTAssertLessThanOrEqual(overlayImage.size.width,320)
+        XCTAssertEqual(overlayImage.size.height,480)
+        print("iOS accessibility5 render bounds: transcript row \(rowImage.size), video caption container \(overlayImage.size)")
+    }
+
+    func testPlaybackSubtitleWordLookupPausesResumesAndSavesToVocabulary() async throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
+        let media=root.appendingPathComponent("lookup.wav")
+        var wave=Data()
+        func text(_ value:String) { wave.append(contentsOf:value.utf8) }
+        func number<T:FixedWidthInteger>(_ value:T) { var little=value.littleEndian;withUnsafeBytes(of:&little) { wave.append(contentsOf:$0) } }
+        let sampleCount=8_000,byteCount=sampleCount*2
+        text("RIFF");number(UInt32(36+byteCount));text("WAVEfmt ");number(UInt32(16));number(UInt16(1));number(UInt16(1));number(UInt32(8_000));number(UInt32(16_000));number(UInt16(2));number(UInt16(16));text("data");number(UInt32(byteCount));wave.append(Data(count:byteCount))
+        try wave.write(to:media)
+        let model=IOSAppModel(dataDirectory:root.appendingPathComponent("User"),cacheDirectory:root.appendingPathComponent("Cache"))
+        defer { model.playback.unload() }
+        let store=try XCTUnwrap(model.repository?.store)
+        let item=ContentItem(id:"lookup-fixture",title:"Lookup fixture",kind:.audio,source:.local,addedAt:"",mediaKey:media.path,durationMs:1_000)
+        await model.playback.load(item,store:store,rate:1,onSave:{},resolve:{ PlaybackMedia(url:media) })
+        let cue=try XCTUnwrap(SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:00,000 --> 00:00:01,000\nWe figure out why."),chinese:SRTParser.parse("1\n00:00:00,000 --> 00:00:01,000\n我们想明白。" )).first)
+        model.playback.play();XCTAssertTrue(model.playback.clock.playing)
+        let lookup=try XCTUnwrap(model.lookup)
+        await lookup.select(cue:cue,offset:3,pause:model.pauseLookup)
+        XCTAssertTrue(lookup.presented);XCTAssertEqual(lookup.lemma,"figure out");XCTAssertFalse(model.playback.clock.playing)
+        lookup.close();XCTAssertFalse(lookup.presented);XCTAssertTrue(model.playback.clock.playing)
+        await lookup.select(cue:cue,offset:3,pause:model.pauseLookup);lookup.save()
+        XCTAssertTrue(lookup.saved)
+        let saved=try XCTUnwrap(store.vocabulary(lemma:"figure out"))
+        XCTAssertEqual(saved["source_media_id"],item.id);XCTAssertEqual(saved["source_cue_id"],cue.id)
+        XCTAssertEqual(saved["sentence_en"],cue.english);XCTAssertEqual(saved["sentence_zh"],cue.chinese)
+    }
+
+    private func rgba(_ image: UIImage) throws -> (bytes:[UInt8],width:Int,height:Int) {
+        let cg=try XCTUnwrap(image.cgImage),width=cg.width,height=cg.height
+        var bytes=[UInt8](repeating:0,count:width*height*4)
+        let colorSpace=try XCTUnwrap(CGColorSpace(name:CGColorSpace.sRGB))
+        let context=try XCTUnwrap(CGContext(data:&bytes,width:width,height:height,bitsPerComponent:8,bytesPerRow:width*4,space:colorSpace,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cg,in:CGRect(x:0,y:0,width:width,height:height))
+        return (bytes,width,height)
+    }
+    func testMediaHeaderAndFullscreenButtonHaveTransparentBackgrounds() throws {
+        let header=ImageRenderer(content:IOSPlayerHeader(title:"A title",back:{},settings:{}).frame(width:320,height:44))
+        let button=ImageRenderer(content:IOSMediaIconButton(symbol:"arrow.up.left.and.arrow.down.right",label:"全屏",action:{}))
+        for image in [try XCTUnwrap(header.uiImage),try XCTUnwrap(button.uiImage)] {
+            let pixels=try rgba(image)
+            let painted=stride(from:3,to:pixels.bytes.count,by:4).filter { pixels.bytes[$0]>10 }.count
+            XCTAssertGreaterThan(painted,0)
+            XCTAssertLessThan(Double(painted)/Double(pixels.width*pixels.height),0.4,"Media chrome must not paint a background block")
+        }
+    }
+    func testSessionFollowSwitchDefaultsOnOverridesManualPauseWithoutWritingPreferences() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        let store=try XCTUnwrap(model.repository?.store)
+        let before=try UserStore.allowedSettings.sorted().map { try store.setting($0) }
+        let follow=IOSTranscriptFollowState()
+        XCTAssertTrue(follow.enabled);XCTAssertTrue(follow.shouldFollow)
+        follow.following=false;XCTAssertFalse(follow.shouldFollow)
+        follow.toggleEnabled();XCTAssertFalse(follow.enabled)
+        follow.following=true;XCTAssertFalse(follow.shouldFollow,"Switch off has priority over resume")
+        let cues=layoutCues()
+        XCTAssertEqual(IOSTranscriptFrame.index(position:1.5,cues:cues),0)
+        XCTAssertEqual(IOSTranscriptFrame.progress(position:1.5,cue:cues[0]),0.5)
+        follow.toggleEnabled();XCTAssertTrue(follow.shouldFollow)
+        follow.following=false;follow.setEnabled(false);follow.toggleEnabled();XCTAssertTrue(follow.shouldFollow)
+        XCTAssertEqual(try UserStore.allowedSettings.sorted().map { try store.setting($0) },before)
+        XCTAssertTrue(IOSTranscriptFollowState().enabled,"A new page session defaults on")
+    }
+    func testTranscriptTitleRemovedAndCurrentBothLanguagesUseExactHighlightBlue() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        model.playback.freezeClockForPreview()
+        let en=SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\nOne sentence")
+        let zh=SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\n第一句")
+        let color=UIColor(LingoPalette.light.playerCurrentText)
+        var red:CGFloat=0,green:CGFloat=0,blue:CGFloat=0,alpha:CGFloat=0
+        XCTAssertTrue(color.getRed(&red,green:&green,blue:&blue,alpha:&alpha))
+        XCTAssertEqual(red,0);XCTAssertEqual(green,109/255,accuracy:0.000001);XCTAssertEqual(blue,186/255,accuracy:0.000001);XCTAssertEqual(alpha,1)
+        for cues in [SubtitleTimeline.merge(english:en,chinese:[]),SubtitleTimeline.merge(english:[],chinese:zh)] {
+            model.playback.cues=cues
+            for position in [0.0,1.5] {
+                model.playback.clock.position=position
+                let renderer=ImageRenderer(content:IOSTranscriptRow(cue:cues[0],index:0,coordinator:model.playback).environmentObject(model).frame(width:320))
+                let pixels=try rgba(XCTUnwrap(renderer.uiImage))
+                var highlightBlue=0
+                for offset in stride(from:0,to:pixels.bytes.count,by:4) {
+                    let r=Int(pixels.bytes[offset]),g=Int(pixels.bytes[offset+1]),b=Int(pixels.bytes[offset+2])
+                    if r<=1 && abs(g-109)<=1 && abs(b-186)<=1 && pixels.bytes[offset+3]==255 { highlightBlue+=1 }
+                }
+                if position>0 { XCTAssertGreaterThan(highlightBlue,5) } else { XCTAssertEqual(highlightBlue,0) }
+            }
+        }
+        let repo=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source=try String(contentsOf:repo.appendingPathComponent("Sources/LingoholismiOS/PlayerView.swift"),encoding:.utf8)
+        XCTAssertFalse(source.contains("Text(\"逐句字幕\")"))
+    }
+    func testCaptionBackdropIsBlackTranslucentSquareAndHugsText() throws {
+        XCTAssertEqual(IOSCaptionBackdrop.cornerRadius,0);XCTAssertEqual(IOSCaptionBackdrop.opacity,0.65)
+        let backdrop=ImageRenderer(content:Color.clear.frame(width:80,height:30).modifier(IOSCaptionBackdrop()))
+        let pixels=try rgba(XCTUnwrap(backdrop.uiImage))
+        for (x,y) in [(0,0),(pixels.width-1,0),(0,pixels.height-1),(pixels.width-1,pixels.height-1)] {
+            let offset=(y*pixels.width+x)*4
+            XCTAssertEqual(Array(pixels.bytes[offset..<offset+3]),[0,0,0]);XCTAssertLessThanOrEqual(abs(Int(pixels.bytes[offset+3])-166),2)
+        }
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        model.playback.freezeClockForPreview();model.playback.cues=layoutCues();model.playback.clock.position=1.5
+        let render=ImageRenderer(content:IOSCurrentSubtitle(coordinator:model.playback).environmentObject(model).frame(width:320,height:160,alignment:.bottom))
+        let actual=try rgba(XCTUnwrap(render.uiImage))
+        var columns=Set<Int>()
+        for offset in stride(from:0,to:actual.bytes.count,by:4) where actual.bytes[offset]<3 && actual.bytes[offset+1]<3 && actual.bytes[offset+2]<3 && actual.bytes[offset+3]>150 { columns.insert((offset/4)%actual.width) }
+        XCTAssertGreaterThan(columns.count,20);XCTAssertLessThan(columns.count,actual.width*3/4,"Short text backing must not span the video width")
+    }
+
+    func testCaptionLinesCenterIndependentlyWithOrdinalAboveText() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        model.playback.freezeClockForPreview();model.playback.cues=layoutCues();model.playback.clock.position=1.5
+        for width in [320,760] {
+            let renderer=ImageRenderer(content:IOSCurrentSubtitle(coordinator:model.playback).environmentObject(model).frame(width:CGFloat(width),height:160,alignment:.bottom))
+            let rendered=try XCTUnwrap(renderer.uiImage),pixels=try rgba(rendered)
+            let capture=FileManager.default.temporaryDirectory.appendingPathComponent("Lingoholism-Fix3-Caption-\(width).png")
+            try rendered.pngData()?.write(to:capture);print("Caption alignment capture: \(capture.path)")
+            var minX=pixels.width,maxX=0,minY=pixels.height
+            for offset in stride(from:0,to:pixels.bytes.count,by:4) where pixels.bytes[offset]<3 && pixels.bytes[offset+1]<3 && pixels.bytes[offset+2]<3 && pixels.bytes[offset+3]>150 {
+                let x=(offset/4)%pixels.width,y=(offset/4)/pixels.width
+                minX=min(minX,x);maxX=max(maxX,x);minY=min(minY,y)
+            }
+            XCTAssertLessThan(minX,maxX)
+            let center=Double(minX+maxX+1)/2
+            XCTAssertEqual(center,Double(pixels.width)/2,accuracy:1,"Text backing centers without an inline ordinal offset")
+            let lines=whiteLineBounds(pixels,fromY:minY)
+            XCTAssertEqual(lines.count,2)
+            for line in lines { XCTAssertEqual(Double(line.minX+line.maxX+1)/2,center,accuracy:3,"Each language centers independently") }
+            let badge=whiteLineBounds(pixels,fromY:0,toY:minY)
+            XCTAssertFalse(badge.isEmpty,"Ordinal is independently above the text block")
+            if let badge=badge.first { XCTAssertLessThanOrEqual(badge.minX,minX+8) }
+        }
+    }
+    private func whiteLineBounds(_ pixels: (bytes:[UInt8],width:Int,height:Int),fromY:Int=0,toY:Int?=nil) -> [(minX:Int,maxX:Int,lastY:Int)] {
+        var bands:[(minX:Int,maxX:Int,lastY:Int)]=[]
+        for y in fromY..<(toY ?? pixels.height) {
+            var start=pixels.width,end=0
+            for x in 0..<pixels.width {
+                let o=(y*pixels.width+x)*4
+                if pixels.bytes[o]>240 && pixels.bytes[o+1]>240 && pixels.bytes[o+2]>240 && pixels.bytes[o+3]>240 { start=min(start,x);end=max(end,x) }
+            }
+            guard start<pixels.width else { continue }
+            if let last=bands.last,y-last.lastY<=3 { bands[bands.count-1]=(min(last.minX,start),max(last.maxX,end),y) }
+            else { bands.append((start,end,y)) }
+        }
+        return bands
+    }
+    func testMediaWordFlowCentersEveryWrappedEnglishLine() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        let cue=try XCTUnwrap(SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\nOne sentence with a shorter last line"),chinese:[]).first)
+        let renderer=ImageRenderer(content:IOSSubtitleWords(cue:cue,style:.media).environmentObject(model).frame(width:160))
+        let lines=whiteLineBounds(try rgba(XCTUnwrap(renderer.uiImage)))
+        XCTAssertGreaterThanOrEqual(lines.count,2)
+        for line in lines { XCTAssertEqual(Double(line.minX+line.maxX+1)/2,80,accuracy:4) }
+    }
+    func testFullscreenControlsBackingIsBlackTranslucent() throws {
+        XCTAssertEqual(IOSFullscreenControlsBackdrop.opacity,0.65)
+        let renderer=ImageRenderer(content:Color.clear.frame(width:320,height:96).modifier(IOSFullscreenControlsBackdrop()))
+        let pixels=try rgba(XCTUnwrap(renderer.uiImage))
+        for (x,y) in [(0,0),(pixels.width/2,pixels.height/2),(pixels.width-1,pixels.height-1)] {
+            let o=(y*pixels.width+x)*4
+            XCTAssertEqual(Array(pixels.bytes[o..<o+3]),[0,0,0]);XCTAssertLessThanOrEqual(abs(Int(pixels.bytes[o+3])-166),2)
+        }
+    }
+    func testFullscreenSafeAreaEdgesAreBlackAndPlayerFillsViewport() async throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        model.playback.freezeClockForPreview()
+        let panel=IOSVideoPanel(coordinator:model.playback,fullscreen:true,chrome:IOSVideoControlsState(),exit:{},onBack:{},openSettings:{},transcriptState:IOSTranscriptFollowState(),showingTranscript:.constant(false)).modifier(IOSFullscreenBackground()).environmentObject(model)
+        let host=UIHostingController(rootView:panel)
+        host.additionalSafeAreaInsets=UIEdgeInsets(top:12,left:48,bottom:16,right:48)
+        let window=UIWindow(frame:CGRect(x:0,y:0,width:760,height:360))
+        window.rootViewController=host;window.isHidden=false
+        defer { window.isHidden=true;window.rootViewController=nil }
+        host.view.frame=window.bounds;host.view.layoutIfNeeded()
+        try await Task.sleep(for:.milliseconds(150));host.view.layoutIfNeeded()
+        XCTAssertGreaterThan(host.view.safeAreaInsets.left,0)
+        func descendants(_ view:UIView) -> [UIView] { [view]+view.subviews.flatMap { descendants($0) } }
+        let surface=try XCTUnwrap(descendants(host.view).first { $0.layer is AVPlayerLayer })
+        let frame=host.view.convert(surface.bounds,from:surface)
+        XCTAssertEqual(frame.minX,0,accuracy:1);XCTAssertEqual(frame.minY,0,accuracy:1)
+        XCTAssertEqual(frame.maxX,host.view.bounds.width,accuracy:1);XCTAssertEqual(frame.maxY,host.view.bounds.height,accuracy:1)
+        let image=UIGraphicsImageRenderer(size:host.view.bounds.size).image { _ in host.view.drawHierarchy(in:host.view.bounds,afterScreenUpdates:true) }
+        let pixels=try rgba(image)
+        for (x,y) in [(0,0),(pixels.width-1,0),(0,pixels.height-1),(pixels.width-1,pixels.height-1),(2,pixels.height/2),(pixels.width-3,pixels.height/2)] {
+            let o=(y*pixels.width+x)*4
+            XCTAssertEqual(Array(pixels.bytes[o..<o+4]),[0,0,0,255],"Fullscreen safety/letterbox edges must be opaque black")
+        }
+    }
+    func testVideoOverlayIdleTapAndPauseShareOneVisibilityRule() {
+        var time=0.0
+        let chrome=IOSVideoControlsState(now:{time})
+        chrome.playing(true)
+        chrome.expire(at:2.999);XCTAssertTrue(chrome.visible)
+        chrome.expire(at:3);XCTAssertFalse(chrome.visible)
+        time=4;chrome.interact() // The shared portrait/fullscreen video tap action.
+        XCTAssertTrue(chrome.visible);XCTAssertEqual(chrome.deadline,7)
+        time=6;chrome.interact();XCTAssertEqual(chrome.deadline,9)
+        chrome.expire(at:7);XCTAssertTrue(chrome.visible)
+        chrome.expire(at:9);XCTAssertFalse(chrome.visible)
+        chrome.playing(false);XCTAssertTrue(chrome.visible);XCTAssertNil(chrome.deadline)
+        chrome.expire(at:100);XCTAssertTrue(chrome.visible)
+        chrome.interact();chrome.expire(at:1000);XCTAssertTrue(chrome.visible)
     }
 
 }

@@ -39,6 +39,9 @@ struct LingoPalette {
         danger: Color(.sRGB, red: 196/255.0, green: 88/255.0, blue: 103/255.0, opacity: 1),
         star: Color(.sRGB, red: 230/255.0, green: 172/255.0, blue: 52/255.0, opacity: 1),
         transparent: .clear)
+    var playerCurrentText: Color { Color(.sRGB, red: 0, green: 109/255.0, blue: 186/255.0, opacity: 1) }
+    var mediaOverlayText: Color { Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1) }
+    var mediaOverlayInk: Color { Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 1) }
     var audioFill: Color { success.opacity(0.12) }
     var warningFill: Color { warning.opacity(0.14) }
 }

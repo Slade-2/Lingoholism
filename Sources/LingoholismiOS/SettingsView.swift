@@ -41,15 +41,13 @@ struct IOSSettingsView: View {
             } header: { Text("DeepSeek") } footer: { Text("Key 仅存 iOS Keychain。字幕点词可按需请求语境解释；固定模型、关闭思考并拒绝重定向。") }
             .listRowBackground(theme.surface)
             Section {
-                Toggle("英文字幕",isOn:$model.english).tint(theme.brandSolid).id("subtitle.en")
-                Toggle("中文字幕",isOn:$model.chinese).tint(theme.brandSolid).id("subtitle.zh")
                 Toggle("逐句字幕自动跟随",isOn:$model.autoFollow).tint(theme.brandSolid).id("transcript.follow")
                 Toggle("查词时暂停",isOn:$model.pauseLookup).tint(theme.brandSolid)
                     .id("lookup.pause")
                 Picker("默认速度",selection:$model.speed) {
                     ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { Text(String(format:"%.2fx",$0)).tag($0) }
                 }.id("playback.speed")
-            } header: { Text("播放偏好") } footer: { Text("英文/中文字幕与底部列表开关一致；播放器CC两语言独立保存。默认速度即时应用于当前播放器，并用于新打开的媒体。查词关闭后恢复打开前状态，手动播放操作优先。") }
+            } header: { Text("播放偏好") } footer: { Text("逐句列表始终显示双语；播放画面字幕通过播放页按钮循环切换。默认速度即时应用于当前播放器，并用于新打开的媒体。查词关闭后恢复打开前状态，手动播放操作优先。") }
             .listRowBackground(theme.surface)
             Section {
                 LabeledContent("媒体缓存占用",value:ByteCountFormatter.string(fromByteCount:model.cacheBytes,countStyle:.file))

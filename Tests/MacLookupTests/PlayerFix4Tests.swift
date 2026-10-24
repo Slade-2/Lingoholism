@@ -92,4 +92,51 @@ import LingoCore
         XCTAssertNil(PlayerSubtitleFrame(position:1.6,cues:cues).cue)
         XCTAssertNil(PlayerSubtitleFrame(position:.nan,cues:cues).cue)
     }
+    func testTranscriptGapRetainsFullPreviousRowWithoutChangingCaptions() {
+        let cues=SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo"),chinese:[])
+        for (time,index,fraction) in [(1.5,0,0.5),(2,0,1),(2.999,0,1),(3,1,0),(1.25,0,0.25)] {
+            let frame=TranscriptSubtitleFrame(position:time,cues:cues)
+            XCTAssertEqual(frame.index,index)
+            if let cue=frame.cue { XCTAssertEqual(PlayerSubtitleFrame.progress(position:time,cue:cue),fraction,accuracy:0.000001) }
+        }
+        XCTAssertNil(PlayerSubtitleFrame(position:2.5,cues:cues).index)
+        XCTAssertNil(TranscriptSubtitleFrame(position:0.5,cues:cues).index)
+        XCTAssertNil(TranscriptSubtitleFrame(position:4,cues:cues).index)
+        XCTAssertNil(TranscriptSubtitleFrame(position:.nan,cues:cues).index)
+    }
+    func testTranscriptFillDenseSamplesAcrossVariableCueDurationsAndGaps() throws {
+        let intervals=[(1_000,1_600),(2_100,4_100),(7_100,8_300)]
+        func stamp(_ ms:Int)->String { String(format:"00:00:%02d,%03d",ms/1_000,ms%1_000) }
+        func srt(_ chinese:Bool)->String {
+            intervals.enumerated().map { index,pair in "\(index+1)\n\(stamp(pair.0)) --> \(stamp(pair.1))\n\(chinese ? "中" : "EN")-\(index+1)" }.joined(separator:"\n\n")
+        }
+        let cues=SubtitleTimeline.merge(english:SRTParser.parse(srt(false)),chinese:SRTParser.parse(srt(true)))
+        XCTAssertEqual(cues.map { $0.endMs-$0.startMs },[600,2_000,1_200])
+        XCTAssertEqual(cues[1].startMs-cues[0].endMs,500)
+        XCTAssertEqual(cues[2].startMs-cues[1].endMs,3_000)
+        var samples=0
+        for ms in stride(from:990,through:8_310,by:10) {
+            let position=Double(ms)/1_000
+            let frame=TranscriptSubtitleFrame(position:position,cues:cues)
+            let active=intervals.firstIndex { ms >= $0.0 && ms < $0.1 }
+            let expected=active ?? intervals.indices.last(where:{ intervals[$0].1<=ms && $0+1<intervals.count && ms<intervals[$0+1].0 })
+            XCTAssertEqual(frame.index,expected,"position=\(ms)ms")
+            if let expected {
+                let cue=cues[expected]
+                let fraction=min(1,max(0,Double(ms-cue.startMs)/Double(cue.endMs-cue.startMs)))
+                XCTAssertEqual(PlayerSubtitleFrame.progress(position:position,cue:cue),fraction,accuracy:0.000001,"position=\(ms)ms")
+                if ms>=cue.endMs && expected+1<intervals.count && ms<intervals[expected+1].0 { XCTAssertEqual(fraction,1,"gap position=\(ms)ms") }
+            } else {
+                XCTAssertNil(PlayerSubtitleFrame(position:position,cues:cues).index,"captions stay absent outside their own interval at \(ms)ms")
+            }
+            samples+=1
+        }
+        XCTAssertGreaterThan(samples,700)
+        let fill=TranscriptFillView(frame:NSRect(x:0,y:0,width:200,height:48))
+        fill.configure(fraction:0.75,remaining:0,playing:false);XCTAssertNil(fill.fill.animation(forKey:"cue-progress"));XCTAssertEqual(fill.fill.bounds.width,150)
+        fill.configure(fraction:0.25,remaining:0,playing:false) // seek recomputes from the new media position
+        XCTAssertNil(fill.fill.animation(forKey:"cue-progress"));XCTAssertEqual(fill.fill.bounds.width,50)
+        print("Mac transcript fill: \(samples) samples at 10ms across 0.6/2.0/1.2s cues and 0.5/3.0s gaps; pause and seek widths verified")
+    }
+
 }

@@ -24,7 +24,7 @@ struct IOSRootView: View {
                         case .home: HomeView(open:open)
                         case .library: LibraryView(open:open)
                         case .learn:
-                            if let item=model.selectedContent ?? model.recent { IOSPlayerPage(item:item).id(item.id) }
+                            if let item=model.selectedContent ?? model.recent { IOSPlayerPage(item:item,onBack:{ tab = .library }).id(item.id) }
                             else { LibraryView(open:open) }
                         case .vocabulary: IOSVocabularyView(review:{ tab = .review },replay:replay)
                         case .review: IOSReviewView(session:model.review,vocabulary:{ tab = .vocabulary },learn:{ tab = .library },replay:replay)

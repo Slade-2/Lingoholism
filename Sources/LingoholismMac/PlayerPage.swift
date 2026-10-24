@@ -202,7 +202,7 @@ private struct TranscriptCueBackground: View {
     let index: Int
     let rate: Float
     var body: some View {
-        let frame=PlayerSubtitleFrame(position:clock.position,cues:cues)
+        let frame=TranscriptSubtitleFrame(position:clock.position,cues:cues)
         let cue=frame.index == index ? frame.cue : nil
         let fraction=cue.map { PlayerSubtitleFrame.progress(position:clock.position,cue:$0) } ?? 0
         let remaining=cue.map { max(0,Double($0.endMs)/1000-clock.position)/Double(max(rate,0.01)) } ?? 0

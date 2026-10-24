@@ -3,6 +3,27 @@ import Combine
 import OSLog
 import LingoCore
 
+enum IOSSubtitleMode: String, CaseIterable {
+    case bilingual, english, chinese, off
+
+    init(english: Bool,chinese: Bool) {
+        switch (english,chinese) {
+        case (true,true): self = .bilingual
+        case (true,false): self = .english
+        case (false,true): self = .chinese
+        case (false,false): self = .off
+        }
+    }
+    var next: Self {
+        switch self { case .bilingual: .english;case .english: .chinese;case .chinese: .off;case .off: .bilingual }
+    }
+    var english: Bool { self == .bilingual || self == .english }
+    var chinese: Bool { self == .bilingual || self == .chinese }
+    var title: String {
+        switch self { case .bilingual: "双语";case .english: "只英";case .chinese: "只中";case .off: "关闭" }
+    }
+}
+
 @MainActor final class IOSAppModel: ObservableObject {
     @Published var items: [ContentItem]=[]
     @Published var errorMessage: String?
@@ -21,8 +42,9 @@ import LingoCore
     @Published var speed=1.0 { didSet { if preferencesLoaded && speed != oldValue { preference("playback.speed",value:String(speed));playback.rate=Float(speed) } } }
     @Published var english=true { didSet { if preferencesLoaded && english != oldValue { preference("subtitle.en",value:String(english)) } } }
     @Published var chinese=true { didSet { if preferencesLoaded && chinese != oldValue { preference("subtitle.zh",value:String(chinese)) } } }
-    @Published var playerEnglish=true { didSet { if preferencesLoaded && playerEnglish != oldValue { preference("player.subtitle.en",value:String(playerEnglish)) } } }
-    @Published var playerChinese=true { didSet { if preferencesLoaded && playerChinese != oldValue { preference("player.subtitle.zh",value:String(playerChinese)) } } }
+    @Published private(set) var playerSubtitleMode=IOSSubtitleMode.bilingual
+    var playerEnglish: Bool { playerSubtitleMode.english }
+    var playerChinese: Bool { playerSubtitleMode.chinese }
     @Published var autoFollow=true { didSet { if preferencesLoaded && autoFollow != oldValue { preference("transcript.follow",value:String(autoFollow)) } } }
     @Published var cacheBytes: Int64=0
     @Published var cacheLimit: Int64=MediaCache.defaultLimit
@@ -57,12 +79,14 @@ import LingoCore
             speed=Double(try store.setting("playback.speed") ?? "1") ?? 1
             repository=try ContentRepository(store:store,cache:IndexCache(directory:root.appendingPathComponent("ContentCache")),files:ManagedMediaFiles(directory:root.appendingPathComponent("Media")),configuration:R2Configuration(endpoint:endpoint,bucket:bucket))
             english=try store.setting("subtitle.en") != "false";chinese=try store.setting("subtitle.zh") != "false"
-            // Persist the migration once, including false; later list changes never re-seed it.
-            for (key,fallback) in [("player.subtitle.en",english),("player.subtitle.zh",chinese)] {
-                if try store.setting(key) == nil { try store.setSetting(key,value:String(fallback)) }
+            let playerEnglish=try store.setting("player.subtitle.en").map { $0 != "false" } ?? english
+            let playerChinese=try store.setting("player.subtitle.zh").map { $0 != "false" } ?? chinese
+            if let stored=try store.setting("player.subtitle.mode") {
+                playerSubtitleMode=IOSSubtitleMode(rawValue:stored) ?? .bilingual
+            } else {
+                playerSubtitleMode=IOSSubtitleMode(english:playerEnglish,chinese:playerChinese)
+                try store.setSetting("player.subtitle.mode",value:playerSubtitleMode.rawValue)
             }
-            playerEnglish=try store.setting("player.subtitle.en") != "false"
-            playerChinese=try store.setting("player.subtitle.zh") != "false"
             autoFollow=try store.setting("transcript.follow") != "false"
             cacheLimit=Int64(try store.setting("cache.media.limit") ?? "") ?? MediaCache.defaultLimit
             let cacheRoot=try cacheDirectory ?? FileManager.default.url(for:.cachesDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("LingoholismMedia",isDirectory:true)
@@ -186,7 +210,7 @@ import LingoCore
     func preference(_ key: String,value: String) {
         do {
             guard let store=repository?.store else { throw LingoError.message("用户数据库尚未打开。") }
-            let loggedKeys: Set<String>=["subtitle.en","subtitle.zh","transcript.follow","lookup.pause","playback.speed","player.subtitle.en","player.subtitle.zh"]
+            let loggedKeys: Set<String>=["subtitle.en","subtitle.zh","transcript.follow","lookup.pause","playback.speed","player.subtitle.en","player.subtitle.zh","player.subtitle.mode"]
             if loggedKeys.contains(key) {
                 let old=try store.setting(key) ?? "default",origin=Thread.callStackSymbols.prefix(8).joined(separator:" | ")
                 preferenceLog.notice("write model=\(String(describing:ObjectIdentifier(self)),privacy:.public) key=\(key,privacy:.public) old=\(old,privacy:.public) new=\(value,privacy:.public) origin=\(origin,privacy:.public)")
@@ -230,6 +254,10 @@ import LingoCore
         catch { errorMessage=error.localizedDescription;return false }
     }
     func open(_ item: ContentItem) { lookup?.close(allowResume:false);selectedContentID=item.id }
+    func cyclePlayerSubtitles() {
+        playerSubtitleMode=playerSubtitleMode.next
+        preference("player.subtitle.mode",value:playerSubtitleMode.rawValue)
+    }
     func loadPlayer(_ item: ContentItem,force: Bool=false) async {
         guard let repository,let mediaCache else { return }
         if playback.item?.id != item.id || force { lookup?.close(allowResume:false) }

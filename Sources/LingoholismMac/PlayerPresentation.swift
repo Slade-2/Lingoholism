@@ -65,3 +65,17 @@ final class TranscriptFillView: NSView {
         }
     }
 }
+
+/// Only list rows retain the completed sentence through an inter-cue gap.
+struct TranscriptSubtitleFrame {
+    let index: Int?
+    let cue: BilingualCue?
+    init(position: Double,cues: [BilingualCue]) {
+        var index=PlayerSubtitleFrame(position:position,cues:cues).index
+        if index == nil,position.isFinite {
+            let ms=Int((position*1000).rounded())
+            if let previous=cues.lastIndex(where:{$0.endMs<=ms}),previous+1<cues.count,ms<cues[previous+1].startMs { index=previous }
+        }
+        self.index=index;cue=index.map { cues[$0] }
+    }
+}
