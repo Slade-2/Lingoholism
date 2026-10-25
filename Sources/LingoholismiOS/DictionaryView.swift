@@ -14,24 +14,23 @@ struct IOSManualWordSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment:.leading,spacing:LingoSpacing.cardGap) {
-                    TextField("英文单词或短语",text:$query).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-                        .padding(LingoSpacing.cardPadding).frame(minHeight:LingoControl.searchFieldHeight).background(theme.surface,in:RoundedRectangle(cornerRadius:LingoRadius.field))
+                VStack(alignment:.leading,spacing:LingoSpacing.sectionVertical) {
+                    LingoSearchField(prompt:"英文单词或短语",text:$query,icon:nil,identifier:"dictionary.query")
                     if let word=definition {
-                        VStack(alignment:.leading,spacing:LingoSpacing.cardGap) {
+                        VStack(alignment:.leading,spacing:LingoSpacing.elementGap) {
                             HStack { Text(word.word).font(.largeTitle.bold());Spacer();Button("发音",systemImage:"speaker.wave.2") { speech.speak(word.word) }.buttonStyle(LingoButtonStyle()) }
                             Text([word.partOfSpeech,word.phonetic].filter{!$0.isEmpty}.joined(separator:" · ")).foregroundStyle(theme.textSecondary)
                             Text(word.chinese);Text(word.english).foregroundStyle(theme.textSecondary)
-                        }.lingoCard()
+                        }
                     } else if loading { ProgressView("正在查词…").tint(theme.brandText) }
                     else { Text(message).foregroundStyle(theme.textSecondary) }
                     Button(existing ? "已收录" : "加入生词本") {
                         guard let definition else { return }
                         do { try model.addWord(definition,displayForm:query);dismiss() } catch { message=error.localizedDescription }
-                    }.buttonStyle(LingoButtonStyle(primary:true)).disabled(definition == nil || existing || loading)
+                    }.buttonStyle(LingoButtonStyle(primary:true,fill:true)).disabled(definition == nil || existing || loading)
                     if definition != nil,!message.isEmpty { Text(message).font(.caption).foregroundStyle(theme.textSecondary) }
                 }.padding(LingoSpacing.pageHorizontal)
-            }.background(theme.canvas).foregroundStyle(theme.textPrimary).navigationTitle("添加单词").navigationBarTitleDisplayMode(.inline)
+            }.background(theme.surface).foregroundStyle(theme.textPrimary).navigationTitle("添加单词").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement:.cancellationAction) { Button("关闭") { dismiss() }.frame(minHeight:44) } }
                 .task(id:query) {
                     definition=nil;loading=true

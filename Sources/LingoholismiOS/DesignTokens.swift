@@ -56,26 +56,31 @@ extension EnvironmentValues {
 enum LingoSpacing {
     static let grid: CGFloat = 4
     static let pageHorizontal: CGFloat = 20
-    static let sectionVertical: CGFloat = 24
+    static let sectionVertical: CGFloat = 32
     static let cardPadding: CGFloat = 16
     static let cardGap: CGFloat = 12
     static let elementGap: CGFloat = 8
     static let tabItemMinimumHeight: CGFloat = 44
+    static let rowVertical: CGFloat = 14
 }
 enum LingoRadius {
-    static let chip: CGFloat = 16
-    static let field: CGFloat = 14
+    static let chip: CGFloat = 6
+    static let field: CGFloat = 8
     static let card: CGFloat = 18
-    static let sheet: CGFloat = 26
-    static let primaryButton: CGFloat = 14
+    static let sheet: CGFloat = 16
+    static let primaryButton: CGFloat = 8
     static let thumbnail: CGFloat = 14
+    static let block: CGFloat = 8
+    static let thumb: CGFloat = 6
 }
 enum LingoControl {
     static let minimumHitArea: CGFloat = 44
-    static let buttonHeight: CGFloat = 48
-    static let searchFieldHeight: CGFloat = 48
+    static let buttonHeight: CGFloat = 44
+    static let searchFieldHeight: CGFloat = 44
     static let filterHeight: CGFloat = 36
     static let rowMinHeight: CGFloat = 64
     static let progressBarHeight: CGFloat = 4
     static let iconRegular: CGFloat = 20
+    static let hairline: CGFloat = 0.5
+    static let thumbnail: CGFloat = 72
 }

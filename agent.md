@@ -483,4 +483,28 @@
 - 指定测试机93894C3F-DEED-488C-85E9-5602C99ED787/iOS26.5最终100/100，原97保留、新3项英文每个换行居中/全屏底控黑色alpha/原生安全区黑边和viewport。旧布局断言按H1改逐行中点+徽标在上方，旧颜色按H2改蓝；未删整体居中断言。F0 46831采样仍零错配，Mac136/136=44+92不回退，本轮Mac源码/测试未改。静态结构/配对/透明与全屏背景/颜色红线通过。
 - 原生UIHostingController强制top12/left48/bottom16/right48额外安全区，确认非零；AVPlayerLayer宿主覆盖760×360视口、截图四角及左右中部均[0,0,0,255]。字幕320/760图像已查看，单独英/中居中，徽标在块左上方。自动测试不代表真实旋转动画/视频解码/硬件系统栏完整GUI通过。
 - 初次hosted编译因新增测试遗漏AVFoundation import找不到AVPlayerLayer，补import后首次全量实际执行100绿，原失败日志保留，无flaky重跑。证据build/QA/iOSPlayerLayout/Fix3；既有系统IOSurface/SDK/contactsd诊断不干预。
-- Release固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857 clean build/证书指纹/strict-deep及最终再验通过；iOS中间App/runner记hash后清理，QA历史外只余build/Lingoholism.app。Delivery续写修复轮3、Task同步，diff-check通过。真实全屏旋转/无白条、亮画面底控、系统栏、字幕徽标与大字体观感待用户终验；无Core/查词/SRS/数据层/偏好键变更，未碰真实素材/用户库/Keychain，继续未提交。
+- Release固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857 clean build/证书指纹/strict-deep及最终再验通过；iOS中间App/runner记hash后清理，QA历史外只余build/Lingoholism.app。Delivery续写修复轮3、Task同步，diff-check通过。真实全屏旋转/无白条、亮画面底控、系统栏、字幕徽标与大字体观感待用户终验；无Core/查词/SRS/数据层/偏好键变更，未碰真实素材/用户库/Keychain。收尾状态：唯一提交 `38c8dc4b825d44e9d02683745c191cb5102b0529` 已快进合并并推送，合并后 iOS 100/100、Mac 136/136，`origin/main` 回读一致；真实全屏旋转、系统栏、亮画面控件及整页触控仍待用户 GUI 终验。
+
+## 2026-10-24 · iOS 简约扁平 UI 改版
+
+- 目标：手机端界面拥挤且带明显苹果原生/默认控件观感，改为简约扁平。分支codex/ios-flat-ui（自HEAD建立，保留agent.md/Docs/iOS-Player-Layout-Delivery.md/Docs/Task-iOS-Player-Layout.md既有未提交改动），无暂存/提交/推送/PR/合并。
+- 改动：Tools/generate_ios_tokens.py新增FLAT几何覆盖（sectionVertical32、rowVertical14、primaryButton/field 8、chip6、block8、thumb6、sheet16、buttonHeight/searchFieldHeight44、hairline0.5、thumbnail72）并重生成DesignTokens.swift；播放页使用的card(18)/thumbnail(14)半径刻意不改。Components.swift重写：LingoCard改无边框无阴影淡色块；新增LingoHairline、LingoThinProgressStyle、LingoSearchField、LingoTabButton、LingoSectionTitle、LingoPageHeader、LingoTonalButtonStyle、LingoRowButtonStyle；主按钮为扁平实心矩形，次按钮纯文字；ContentRow改72pt缩略图+单行“来源·类型·分类·难度”纯文字+细线进度+一行缺失警告+“…”菜单（编辑/删除，删除确认与编辑Sheet保留），MediaTag/ContentMetadata移除。RootView：隐藏各tab根页系统导航栏，改页内标题+设置入口；筛选胶囊改下划线文字tab；.searchable改扁平灰色搜索框；首页统计/同步状态压缩为一两行小字；tab bar改不透明外观。VocabularyView/ReviewView/SettingsView/WordSheet/DictionaryView/AboutView同风格：发丝线分隔、无卡片边框、文字按钮、44pt点击区。
+- 未改：播放核心/时间轴/查词会话/SRS/数据层/偏好键/Keychain/R2；PlayerView.swift未改；Tools/verify_player_layout_contract.py与既有测试断言未删改未放宽（无因视觉token变更而改动的断言）。用户规则（当前句#006DBA、全屏仅底控黑alpha.65、全屏黑底、竖屏叠加/全屏顶栏透明、字幕居中）保持。
+- 错误与处理：无编译/测试失败。临时截图用例曾加入NavigationTests.swift，已恢复原文件（git无改动）。Settings首版行内边距≈18pt，截图发现后改为各Section统一20pt。
+- 验证：swift test 92/92；contract脚本通过；指定测试机93894C3F-DEED-488C-85E9-5602C99ED787/iOS26.5 xcodebuild test：hosted 100/100、UI NavigationTests 2/2，TEST SUCCEEDED。截图（种子数据在/tmp隔离根，不触碰真实库/Keychain）：build/QA/iOSFlatUI/{Home,Library,Vocabulary,Review,ReviewAnswer,Settings,Settings-2,WordDetail,ManualWordSheet}.png，Tests.xcresult同目录。
+- 未验证/待用户终验：iOS 26系统液态玻璃tab bar与导航返回键仍是系统样式（可选加UIDesignRequiresCompatibility关闭，未应用）；真机观感、动态字体大字号、Review评分四按钮与word Sheet的实际手感；播放页未随本轮改动，沿用上一轮待验项。
+
+## 2026-10-24 · iOS 扁平化补充：关闭液态玻璃与扁平系统栏
+
+- 用户明确同意后，在codex/ios-flat-ui继续（无提交/推送/PR/合并）：Resources/LingoholismiOS-Info.plist新增UIDesignRequiresCompatibility=true；该plist为静态文件，由Tools/generate_project.py以INFOPLIST_FILE引用，生成器与xcodeproj无需改动，两处一致。
+- Components.swift新增LingoChrome.install()，RootView.init调用（取代原内联tab bar外观）：UITabBar/UINavigationBar为不透明surface背景、无背景特效、0.5pt级border色分隔线、tab未选中textSecondary/选中brandText、导航tint为brandText（返回键蓝色“Back”+系统chevron，点击区为系统标准）。
+- 播放页核对：PlayerView对导航栏/tab栏仅用.toolbar(.hidden,for:.navigationBar/.tabBar)、隐藏返回键与statusBarHidden/persistentSystemOverlays(.hidden)，全屏黑底与顶栏透明规则由自身背景与覆盖层控制；PlayerView未改、全局外观不影响已隐藏的栏。验证为静态检查+契约脚本，未实机旋转到全屏。
+- 验证：swift test 92/92；contract脚本通过；指定测试机93894C3F/iOS26.5 hosted 100/100、UI NavigationTests 2/2，TEST SUCCEEDED（结果包build/QA/iOSFlatUI/Tabbar-Tests.xcresult）；既有断言未删改。截图（隔离假数据）build/QA/iOSFlatUI/Tabbar/{Home,Library,Vocabulary,WordDetail-NavBar,Settings-NavBar}.png。临时截图用例已还原，git对Tests无改动。
+- 待用户终验：真机上标签栏/返回键观感与点击手感；播放页进出全屏时系统栏的实际表现；UIDesignRequiresCompatibility为系统兼容开关，未来iOS大版本可能不再支持，届时需重新评估。
+
+## 2026-10-25 · iOS 扁平版安装到测试机
+
+- 用户要求体验codex/ios-flat-ui（含关闭液态玻璃）。simctl list核对设备为“Lingoholism测试机”UDID 93894C3F-DEED-488C-85E9-5602C99ED787（iOS 26.5），已是Booted，无需boot。
+- 同destination普通iOS clean build（非test）成功，产物无PlugIns/XCTest，codesign --verify --deep --strict通过，Info.plist含UIDesignRequiresCompatibility=true。simctl install覆盖安装，不卸载/erase/清数据/Keychain；安装二进制与debug.dylib的SHA256与构建产物一致（LingoholismiOS 71d31180b79c48072c99efdd9aaad0c73bcfa8c7d662a415637749bd9858db1c；debug.dylib ecc94b8fc7c76548ce60051b64e514942d3075c9883850b7b1f441706e8d0062）。
+- 安装前后8表行数一致（local_media1/vocabulary4/playback_progress1/playback_daily3/review_events4/ai_cache0/settings6/local_folders0，只读immutable查询），数据容器UUID变更同既往。simctl launch一次成功（pid 55280，进程在运行），启动后未操作任何数据。证据build/QA/iOSFlatUI/Install/（含launched.png，内含真实库界面）。
+- 构建后已删除build/iOSInstall中间App副本，未提交/推送/PR/合并。无环境失败或重试。

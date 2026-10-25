@@ -10,15 +10,17 @@ struct IOSAboutView: View {
     }
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:LingoSpacing.cardGap) {
-                LabeledContent("Lingoholism for iOS",value:version).lingoCard()
+            VStack(alignment:.leading,spacing:LingoSpacing.sectionVertical) {
+                LabeledContent("Lingoholism for iOS",value:version)
+                LingoHairline()
                 VStack(alignment:.leading,spacing:LingoSpacing.elementGap) {
                     Text("ECDICT · skywind3000 · MIT License").font(.headline)
-                    Text("词典版本 · "+revision).font(.caption).textSelection(.enabled)
+                    Text("词典版本 · "+revision).font(.caption).foregroundStyle(theme.textSecondary).textSelection(.enabled)
                     Text("随App打包的只读词典；用户数据独立存于本机SQLite。R2资料库与媒体只读。密钥仅存此设备Keychain。").font(.subheadline).foregroundStyle(theme.textSecondary)
-                }.lingoCard()
-                Text(license).font(.footnote.monospaced()).textSelection(.enabled).lingoCard()
+                }
+                LingoHairline()
+                Text(license).font(.footnote.monospaced()).textSelection(.enabled)
             }.padding(LingoSpacing.pageHorizontal)
-        }.background(theme.canvas).foregroundStyle(theme.textPrimary).navigationTitle("关于 Lingoholism").navigationBarTitleDisplayMode(.inline)
+        }.background(theme.surface).foregroundStyle(theme.textPrimary).navigationTitle("关于 Lingoholism").navigationBarTitleDisplayMode(.inline)
     }
 }
