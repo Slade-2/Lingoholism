@@ -508,3 +508,8 @@
 - 同destination普通iOS clean build（非test）成功，产物无PlugIns/XCTest，codesign --verify --deep --strict通过，Info.plist含UIDesignRequiresCompatibility=true。simctl install覆盖安装，不卸载/erase/清数据/Keychain；安装二进制与debug.dylib的SHA256与构建产物一致（LingoholismiOS 71d31180b79c48072c99efdd9aaad0c73bcfa8c7d662a415637749bd9858db1c；debug.dylib ecc94b8fc7c76548ce60051b64e514942d3075c9883850b7b1f441706e8d0062）。
 - 安装前后8表行数一致（local_media1/vocabulary4/playback_progress1/playback_daily3/review_events4/ai_cache0/settings6/local_folders0，只读immutable查询），数据容器UUID变更同既往。simctl launch一次成功（pid 55280，进程在运行），启动后未操作任何数据。证据build/QA/iOSFlatUI/Install/（含launched.png，内含真实库界面）。
 - 构建后已删除build/iOSInstall中间App副本，未提交/推送/PR/合并。无环境失败或重试。
+
+## 2026-10-25 · iOS 扁平 UI 提交并合并到本地main
+
+- 用户确认后，UI改版提交为a1783d2（iOS 简约扁平 UI 改版并关闭液态玻璃，12个文件：Tools/generate_ios_tokens.py、Sources/LingoholismiOS 9个文件、Resources/LingoholismiOS-Info.plist、agent.md），在codex/ios-flat-ui提交后于本地main fast-forward（--ff-only）合并，main与分支同指a1783d2。未push、未开PR；build/被.gitignore排除，截图/QA产物未入库。
+- main上swift test 92/92通过。Docs/iOS-Player-Layout-Delivery.md、Docs/Task-iOS-Player-Layout.md为用户遗留，保持未提交。
