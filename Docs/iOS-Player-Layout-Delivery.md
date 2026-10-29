@@ -225,3 +225,13 @@ Mac 日志出现系统 `contactsd.persistence` XPC 4097 诊断，触发它的测
 `Tools/build_app.sh Release` clean build成功，固定 R2-Tools Dev / SHA-1 `0EEE41C8B2328176C2A3AE2A1E805F97BD274857`，证书指纹与strict/deep通过；最终再验签成功。日志 `mac-release.log`。本轮iOS宿主/runner中间App记bundleID与可执行文件hash后清理，QA历史保留，build/.build的QA外仅 `build/Lingoholism.app`。git diff --check通过，未启动正式Mac App冒充GUI验证。
 
 全屏安全区断言基于原生宿主的强制安全区和空播放器，不代表已验证真实视频解码、系统旋转动画中的每一帧或硬件系统栏行为。真实明亮视频下的黑色底控、横竖屏往返无白条、系统覆盖层隐藏、徽标/多行字幕及最大字号的整体观感仍由用户终验。没有新增偏好键，没有改Core、查词会话、SRS、统计或数据层，没有改真实媒体/字幕/用户库/Keychain。
+
+
+## 收尾（2026-10-24）
+
+- 唯一交付提交：`38c8dc4b825d44e9d02683745c191cb5102b0529`（`Redesign iOS player layouts and sync Mac subtitle gaps`），包含范围 A/B/C、字幕循环与偏好迁移、修复轮 F0–F4/G1–G3/H1–H4及其测试与交付记录。
+- 合并前再次确认本地 `main` 与 fetch 后 `origin/main` 均为 `7f28e300590bf7202f7dc5da4f2bc99213e97a83`；提交以 `--ff-only` 快进到 `main`。
+- 合并后在 `main` 全量验证：Lingoholism测试机 `93894C3F-DEED-488C-85E9-5602C99ED787` hosted **100/100**，0失败/跳过、runtimeWarnings为空；Mac `swift test` **136/136**（MacLookup44 + LingoCore92）。静态布局合同脚本通过。日志与结果包在 `build/QA/iOSPlayerLayout/Closeout/`。
+- `Tools/build_app.sh Release` clean build成功；固定身份 R2-Tools Dev，SHA-1 `0EEE41C8B2328176C2A3AE2A1E805F97BD274857`，独立 `codesign --verify --deep --strict` 通过。QA外仅有 `build/Lingoholism.app`；本次iOS宿主/runner已记录bundle ID与可执行文件SHA-256并清理。
+- `git push origin main` 成功；推送后 `git ls-remote origin refs/heads/main` 与本地 `main` 均为 **`38c8dc4b825d44e9d02683745c191cb5102b0529`**。分支 `codex/ios-player-layout` 保留且指向同一提交。
+- 本节按流程在推送后追加，且 `agent.md` 的收尾状态行同步修改，因此这两处收尾文字目前是本地未提交更改；功能/测试/工具交付均已包含在上面的唯一提交。未暂存的 `Docs/Task-iOS-Player-Layout.md` 未列入本次提交范围，仍保持未跟踪。真实视频旋转过程、系统栏、亮画面控件可读性及整页触控观感继续留用户GUI终验。
