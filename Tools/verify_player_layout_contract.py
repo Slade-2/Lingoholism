@@ -55,7 +55,7 @@ caption_end = IOS.index("private struct IOSCueBadge", caption_start)
 caption = IOS[caption_start:caption_end]
 require("IOSCueBadge(number:index+1,media:true)" in caption, "player caption uses the same ordinal badge component as transcript rows")
 require(
-    caption.index("IOSSubtitleWords(cue:cue,style:.media)")
+    caption.index("IOSSubtitleWords(cue:cue,style:.media,blankTap:blankTap)")
     < caption.index("Text(cue.chinese)"),
     "player caption orders English above Chinese",
 )
@@ -150,7 +150,8 @@ require(not colors, "player-related source colors resolve through design tokens"
 require("if !fullscreen || chrome.visible" not in IOS and "if chrome.visible { IOSPlayerHeader" in IOS, "portrait and fullscreen headers both obey chrome visibility")
 require("if !fullscreen && chrome.visible" in IOS, "portrait fullscreen button obeys the same idle visibility")
 require("if fullscreen,chrome.visible" in IOS, "fullscreen exit controls obey chrome visibility")
-require(".onTapGesture { chrome.interact() }" in IOS, "video tap always reveals chrome and restarts its deadline")
+require(".onTapGesture { tapVideo() }" in IOS and "if fullscreen && showingTranscript { showingTranscript=false;chrome.interact() }" in IOS, "video first closes the fullscreen drawer and shows controls; later taps toggle chrome")
+require("IOSCurrentSubtitle(coordinator:coordinator,blankTap:tapVideo)" in IOS and "else { blankTap?() }" in IOS, "caption blanks share the video action while word hits keep lookup priority")
 require(".frame(maxWidth:.infinity,alignment:.center).accessibilityIdentifier(\"player.subtitle.overlay\")" in caption, "subtitle text block centers independently of ordinal")
 require("multilineTextAlignment(.center)" in caption and "overlay(alignment:.topLeading)" in caption, "caption lines center and ordinal sits independently above")
 require("modifier(IOSFullscreenControlsBackdrop())" in IOS, "fullscreen controls use a black translucent backing")

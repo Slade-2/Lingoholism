@@ -12,6 +12,9 @@ import UIKit
     @Published public var playing=false
     @Published public var buffering=false
     @Published public var cueIndex: Int?
+    // Presentation observes seek boundaries without changing playback or accounting.
+    @Published public fileprivate(set) var seeking=false
+    @Published public fileprivate(set) var seekRevision=0
 }
 @MainActor public final class PlaybackCoordinator: ObservableObject {
     public let player=AVPlayer()
@@ -40,13 +43,15 @@ import UIKit
     private var lastPosition=0.0
     private var lastSave=ProcessInfo.processInfo.systemUptime
     private var sentenceEnd: Double?
-    private var seekRevision=0
-    private var seeking=false
+    private var seekRevision=0 { didSet { clock.seekRevision=seekRevision } }
+    private var seeking=false { didSet { clock.seeking=seeking } }
     private var refreshed=false
     private var hasPlayed=false
     public init() {
-        observer=player.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.2,preferredTimescale:600),queue:.main) { [weak self] time in
-            Task { @MainActor in self?.tick(time.seconds) }
+        observer=player.addPeriodicTimeObserver(forInterval:CMTime(seconds:0.2,preferredTimescale:600),queue:.main) { [weak self] _ in
+            // Read when the main-actor task runs: a captured pre-seek tick can
+            // otherwise arrive after seek completion and briefly restore old UI.
+            Task { @MainActor in guard let self else { return };self.tick(self.player.currentTime().seconds) }
         }
         #if os(macOS)
         let lifecycle=[NSApplication.willTerminateNotification,NSApplication.didResignActiveNotification]
@@ -81,6 +86,8 @@ import UIKit
             cues=SubtitleTimeline.merge(english:en,chinese:zh);chineseCues=SubtitleTimeline.merge(english:[],chinese:zh)
             subtitleStatus=failures.isEmpty ? "双语字幕已加载" : failures.joined(separator:" · ")
             let playback=AVPlayerItem(asset:media.asset);playback.audioTimePitchAlgorithm = .spectral
+            if item.kind == .video { await suppressEmbeddedSubtitles(on:playback) }
+            guard request == generation else { return }
             statusObservation=playback.observe(\.status,options:[.new]) { [weak self] current,_ in
                 Task { @MainActor in guard let self,request == self.generation else { return }
                     if current.status == .failed {
@@ -92,6 +99,17 @@ import UIKit
             player.replaceCurrentItem(with:playback);seek(clock.position)
         } catch { if request == generation { self.error="无法打开媒体，请检查文件、网络或 Keychain 授权后重试。" } }
     }
+    private func suppressEmbeddedSubtitles(on playback: AVPlayerItem) async {
+        // App captions come from SRT. Suppress native rendering before attaching
+        // the item, including while selection metadata is loading/unavailable.
+        let output=AVPlayerItemLegibleOutput()
+        output.suppressesPlayerRendering=true;playback.add(output)
+        // Explicit Off overrides automatic selection for this group only; leave
+        // audio selection alone. Metadata failure still uses the status/retry path.
+        if let group=try? await playback.asset.loadMediaSelectionGroup(for:.legible) {
+            playback.select(nil,in:group)
+        }
+    }
     private func reconnect() async {
         guard let refreshURL else { return }
         let request=generation,position=clock.position,wasPlaying=clock.playing
@@ -99,6 +117,8 @@ import UIKit
             let url=try await refreshURL()
             guard request == generation else { return }
             let replacement=AVPlayerItem(url:url);replacement.audioTimePitchAlgorithm = .spectral
+            if item?.kind == .video { await suppressEmbeddedSubtitles(on:replacement) }
+            guard request == generation else { return }
             statusObservation=replacement.observe(\.status,options:[.new]) { [weak self] current,_ in
                 Task { @MainActor in guard let self,request == self.generation else { return }
                     if current.status == .failed { self.error="资源重新授权后仍无法播放，请重试。";self.pause() }

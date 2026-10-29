@@ -18,8 +18,15 @@ final class NavigationTests: XCTestCase {
             let settings=app.buttons["设置"]
             XCTAssertTrue(settings.waitForExistence(timeout:5));settings.tap()
             XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout:5))
+            let done=app.navigationBars["设置"].buttons["完成"]
+            XCTAssertTrue(done.exists);done.tap()
+            XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout:5))
+            XCTAssertTrue(button.isSelected,"Done must keep the original tab selected")
+            app.buttons["设置"].tap()
+            XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout:5))
             app.navigationBars.buttons.element(boundBy:0).tap()
             XCTAssertTrue(app.buttons["设置"].waitForExistence(timeout:5))
+            XCTAssertTrue(button.isSelected,"Back must keep the original tab selected")
         }
     }
     @MainActor func testBundledDictionaryThroughRealUI() throws {

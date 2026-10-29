@@ -1,5 +1,6 @@
 import XCTest
 import AVFoundation
+import SwiftUI
 import LingoCore
 @testable import LingoholismiOS
 
@@ -84,5 +85,57 @@ import LingoCore
         XCTAssertEqual(try model.repository?.store.setting("playback.speed"),"1.25")
         let reopened=IOSAppModel(dataDirectory:root.appendingPathComponent("User"),cacheDirectory:root.appendingPathComponent("Cache"))
         XCTAssertEqual(reopened.speed,1.25)
+    }
+    func testNewSelectionRejectsStalePlayerPageLoadsAndKeepsItsOwnState() async throws {
+        let (model,root)=model(),store=try XCTUnwrap(model.repository?.store)
+        defer { model.playback.unload() }
+        let format=try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate:16000,channels:1))
+        for name in ["First","Second"] {
+            let url=root.appendingPathComponent(name+".wav")
+            do {
+                let file=try AVAudioFile(forWriting:url,settings:format.settings)
+                let buffer=try XCTUnwrap(AVAudioPCMBuffer(pcmFormat:format,frameCapacity:48000))
+                buffer.frameLength=48000
+                for i in 0..<48000 { buffer.floatChannelData![0][i]=0 }
+                try file.write(from:buffer)
+            }
+            let subtitle=root.appendingPathComponent(name+".en.srt")
+            try "1\n00:00:00,000 --> 00:00:03,000\n\(name) caption".write(to:subtitle,atomically:true,encoding:.utf8)
+            try await model.repository?.importMedia(url,selected:[url,subtitle])
+        }
+        model.snapshot()
+        let first=try XCTUnwrap(model.items.first { $0.title == "First" })
+        let second=try XCTUnwrap(model.items.first { $0.title == "Second" })
+        try store.savePlayback(mediaID:second.id,positionMs:1200,durationMs:3000,completed:false,seconds:0)
+        try model.repository?.reload();model.snapshot()
+        let savedSecond=try XCTUnwrap(model.items.first { $0.id == second.id })
+        let player=model.playback.player
+        model.open(first);await model.loadPlayer(first)
+        XCTAssertEqual(model.playback.cues.first?.english,"First caption")
+        model.open(savedSecond);await model.loadPlayer(savedSecond)
+        XCTAssertEqual(model.playback.item?.id,second.id)
+        XCTAssertEqual(model.playback.cues.first?.english,"Second caption")
+        XCTAssertEqual(model.playback.clock.position,1.2,accuracy:0.2)
+        let source=try XCTUnwrap(model.playback.player.currentItem)
+        // Simulate the retained Learn page starting its old task, including Retry.
+        await model.loadPlayer(first)
+        await model.loadPlayer(first,force:true)
+        XCTAssertEqual(model.selectedContentID,second.id)
+        XCTAssertEqual(model.playback.item?.id,second.id)
+        XCTAssertEqual(model.playback.cues.first?.english,"Second caption")
+        XCTAssertEqual(model.playback.clock.position,1.2,accuracy:0.2)
+        XCTAssertTrue(model.playback.player.currentItem === source)
+        XCTAssertTrue(model.playback.player === player)
+    }
+    func testRetainedTranscriptRowRendersWhenNewMediaClearsTimeline() throws {
+        let (model,_)=model()
+        model.playback.freezeClockForPreview()
+        let cue=try XCTUnwrap(SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:00,000 --> 00:00:03,000\nOld media caption"),chinese:[]).first)
+        model.playback.cues=[cue]
+        let departingRow=IOSTranscriptRow(cue:cue,index:0,coordinator:model.playback)
+        // The row remains in SwiftUI's outgoing tree after the next load clears cues.
+        model.playback.cues=[]
+        let renderer=ImageRenderer(content:departingRow.environmentObject(model).frame(width:320))
+        XCTAssertNotNil(renderer.uiImage)
     }
 }

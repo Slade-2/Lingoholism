@@ -137,7 +137,7 @@ struct LingoPageHeader<Trailing: View>: View {
         HStack(spacing:0) {
             Text(title).font(.system(size:28,weight:.bold)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
             Spacer(minLength:LingoSpacing.elementGap)
-            trailing
+            trailing.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             NavigationLink { IOSSettingsView() } label: {
                 Image(systemName:"gearshape").font(.system(size:20)).frame(width:LingoControl.minimumHitArea,height:LingoControl.minimumHitArea).contentShape(Rectangle())
             }.buttonStyle(.plain).foregroundStyle(theme.textSecondary).accessibilityLabel("设置").padding(.trailing,-LingoSpacing.cardGap)

@@ -513,3 +513,62 @@
 
 - 用户确认后，UI改版提交为a1783d2（iOS 简约扁平 UI 改版并关闭液态玻璃，12个文件：Tools/generate_ios_tokens.py、Sources/LingoholismiOS 9个文件、Resources/LingoholismiOS-Info.plist、agent.md），在codex/ios-flat-ui提交后于本地main fast-forward（--ff-only）合并，main与分支同指a1783d2。未push、未开PR；build/被.gitignore排除，截图/QA产物未入库。
 - main上swift test 92/92通过。Docs/iOS-Player-Layout-Delivery.md、Docs/Task-iOS-Player-Layout.md为用户遗留，保持未提交。
+
+
+## 2026-10-26 · I5 QA 收尾与交付
+
+- 从 main `185d5cf` 建立 `codex/i5-qa`；未提交、未推送、未开 PR、未合并。创建分支前已有的 `Docs/iOS-Player-Layout-Delivery.md` 与 `Docs/Task-iOS-Player-Layout.md` 保存在 `stash@{0}`，未混入本轮。
+- 按 24 行 Screen State Matrix 逐态走查并截图；QA 证据与源设计包哈希一致的归档副本放在 `build/QA/I5-QA/`。新增逐行 Matrix-Evidence 与逐项勾选的 QA 清单副本。
+- 最大 Dynamic Type 复核发现页头添加按钮与设置入口拥挤、播放器固定高度控件溢出；仅在紧凑页头/播放控件/画面字幕上限制至 `.xxxLarge`，不改播放/字幕行为。两个模拟器修复后测试均通过。
+- 网络失败时 `scenePhase` 触发的 `snapshot()` 会把友好错误文案覆盖为 repository 原始错误。`IOSAppModel` 现在保留刷新失败文案直到成功刷新；网络错误映射为本地化提示。其余仅做设置控件排版保护。
+- QA 矩阵用例和断网注入仅存在于 `build/QA/I5-QA/QA-Harness/` 证据副本；临时源码已恢复。早期 UI fixture 曾写入 App Documents 遭 sandbox 拒绝，改为 App Library/Caches 下相对隔离根；全量矩阵之后复测通过。最大字号修复首次使用错误的 Swift 范围运算符空格导致编译失败，修正语法后通过。模拟器重装会更换 App data container UUID，清理时按两个专用模拟器下唯一 `I5-QA-20261026-*` 前缀遍历，未触碰其他 App 数据。
+- 验证：Mac Release BUILD SUCCEEDED；Mac 全量 `swift test` 136/136；iOS Release generic 设备 BUILD SUCCEEDED；iOS 26.5 专用模拟器全量 hosted 102/102；I5 状态矩阵 4/4、iPhone 17 Pro/SE 最大 Dynamic Type 各 1/1。Mac Keychain round-trip 使用临时 QA Keychain，测试后删除并核对默认钥匙串/搜索列表恢复一致。
+- iOS 网络/播放器错误文案和大字号排版缺口已修；Downloads/Favorites、Notes/历史是尚未实现的产品功能，本轮不扩展。真机 VoiceOver、来电、耳机拔出、低电量、后台音频/锁屏待用户终验；飞行模式系统开关、真实网络/真实 presigned 过期、iOS 17 真机门槛未验。I4 双端同步不适用（已跳过），未实现同步。
+- iOS/macOS 构建版本为 `0.1.0 (1)`；详见 `Docs/I5-Build-Notes.md`。安装与 7 天 Personal Team 续签步骤见 `Docs/I5-iOS-Install-Guide.md`；主报告 `Docs/I5-QA-Delivery.md`。
+- 两模拟器 UI 偏好恢复为 light/large/contrast disabled；SE 临时模拟器已删除；隔离 I5 缓存根、hosted 临时库、路径诊断 scratch 均清理。源设计包未改；QA 目录由 build ignore 排除。
+
+## 2026-10-27 · I5 修复轮 1（首页缺行、播放器串台与返回来源）
+
+- 在 `codex/i5-qa` / HEAD `185d5cf41ad26b386e49102cc6a71d25dfb10e65` 继续，保留 I5 原有源码与工程改动；三个 Docs SHA-256 前后相同，stash 清单相同，未提交/推送/合并/建 PR，未操作 `/Applications`。本会话无自身模型切换接口，无法确认用户指定的 Luna；未开新聊天或代理。
+- 首页同一 LazyVStack 混排重复媒体 ID，模拟器截图复现“我的内容”下本周重复两条空白；首次仅检查元素存在的断言误匹配上方同名行，加强为标题下方对应行后修前两断言红。Home 恢复普通 VStack（I2 同类修复后在扁平改版退化），修后同断言和截图四条完整；未改筛选/搜索数据逻辑，超大资料库性能待验。
+- Learn 抽为直接观察 model 选择的 IOSLearnView，按 item ID 重建页状态；IOSAppModel.loadPlayer 拒绝与当前 selectedContentID 不符的旧页/重试加载。修前真实 GUI 五次切换（未播放/实际播放各一轮）均未复现真机原始串台；受控旧页加载复现新条目的播放项/字幕/1.2秒进度/AVPlayerItem 被覆盖，四断言红，修后绿。此覆盖路径已证实，但真机具体异步时序尚未证明，仍需用户终验。
+- 首轮修后 GUI 从带字幕视频切到无字幕视频触发 SIGTRAP，崩溃栈定位 PlayerView.swift 原428行 IOSTranscriptBackground 的 cues[index]：离场行仍在SwiftUI树中，新媒体已清空时间轴。改用行自身持有的 cue 快照，保留原时间轴/字幕/跟随计算；新增离场行在清空时间轴后仍可渲染用例。首轮修后4通过1失败和完整crash.ips均留存，未冒充环境偶发重跑。
+- 播放返回原写死 Library，改为进入 Learn 时记录 playerOrigin；保留各 Tab NavigationStack 和复习会话。修前 Home 返回落 Library 红；修后 Home/Library/生词详情/已揭示复习答案返回原位，直接从 Review/Home 点 Learn 返回也无循环；Library 五次实际播放后的返回另加强断言绿，保留原 leavePlayer 保存/暂停规则。
+- 本轮实跑：Mac swift test 136/136（44+92）；最终源码 iOS 全量104/104（102 hosted含新增2 + 原2 UI），零失败；隔离定向修后6/6（2 hosted+4 UI），Library加强验证1/1；Mac Release固定身份clean build、证书指纹与strict/deep通过；iOS Release generic设备无签名clean build与普通模拟器Debug clean build通过；播放器契约与diff-check通过。没有将I5历史成绩算作本轮实测。
+- Tools/build_app.sh 自动生成工程时重排pbxproj并移除既有iOS Team；已根据开工diff重建并以开工SHA-256精确恢复，原有签名配置未丢失，生成前后Mac构建配置相同。临时QA app入口/UI harness已逐字恢复，只将脚本证据放build/QA/I5-Fix1；永久测试仅新增VocabularyReviewTests两个用例。
+- 普通无XCTest插件模拟器App已覆盖同一测试机，安装二进制hash相同、真实用户库sqlite/WAL/SHM文件hash前后相同，未启动真实资料库。只清理本轮I5-Fix1-Standard假数据和本轮中间App；Mac正式入口仍唯一build/Lingoholism.app。Mac TESTONLY临时Keychain已删，默认与搜索列表前后相同；未读改真实服务密钥。
+- 完整逐项根因/修前修后/失败日志/真机步骤/状态见 `build/QA/I5-Fix1/Report.md`。真机原始串台时序、真实R2快速切换及Home筛选/反复滚动留用户终验；通用回归不代表物理硬件验收。同步、Downloads/Favorites、Notes等未扩展；播放核心/字幕解析/查词/SRS/统计未改。停在未提交状态等待用户真机测试与后续明确授权。
+
+
+## 2026-10-27 · I5 修复轮 2（视频内嵌字幕轨）
+
+- 继续 codex/i5-qa / HEAD 185d5cf；用户确认允许当前模型继续，无模型切换/代理。未提交、未暂存、未推送、未合并、未建 PR，stash@{0}（preserve pre-I5 user changes）完整保留。
+- 根因：片源内嵌 legible 软字幕由 AVPlayer 自动选择，独立于 App 的 SRT 开关。仅在 LingoCore/PlaybackCoordinator.swift 新增共享 suppressEmbeddedSubtitles：视频项挂入前添加抑制系统渲染的 legible output，并异步 select(nil,in:group)；普通加载和失败重连均调用，await 后 generation 防旧项覆盖。保留音轨自动选择和原失败重试逻辑，不改字幕解析/配对/查词/SRS/统计。片源烧录硬字幕不在修复范围。
+- 共用 PlaybackControlTests 追加三条永久回归，内嵌 3214 字节真实 H.264/AAC/tx3g 合成 MP4：A/B/C/force 与自动语言条件变化后保持 nil，真实失败后重连替换项仍 nil，无字幕轨视频与纯音频仍播放。首轮测试编译因 async 进入 XCTUnwrap autoclosure 失败，拆开修复；修前双端各 11 断言失败（10 条真实组选中 + 1 条选项数假设错误）；AVFoundation 为一个 tx3g 暴露 full/forced-only 两选项，纠正组非空断言后绿，关键 nil/对照选中断言未放宽。Mac 首轮修后 6/7、唯一失败为该夹具假设，保留日志。
+- 最终本轮实测 Mac 139/139（44+95）、iOS 107/107（105 hosted+2 UI）全绿；Mac 定向9/9、iOS初轮定向7/7，其余新增随后随全量执行。Mac Release 固定0EEE41C8B2328176C2A3AE2A1E805F97BD274857 clean build/strict-deep通过；iOS Release generic设备无签名与普通模拟器Debug clean build通过；布局契约/diff-check通过。Keychain只写临时TESTONLY库，结束删除并恢复默认/搜索列表；普通模拟器覆盖安装未启动，库文件hash不变，清理本轮四个中间App。
+- iOS修前两次wrapper曾持续Resolve Package Graph，后一次XCTest虽执行失败但xcresult未封口，保留失败日志不充数。关闭自动resolution、临时日志/结果放tmp、探测Swift脚本改为txt后，后续构建与完整结果包正常；没有单独隔离环境根因。旧SDK/系统诊断仍在，未绕过；最终iOS结果0跳过/expected failure/runtimeWarnings。
+- 修复轮1的所有iOS源码/永久测试、三份Docs逐字保留。工程文件开工/收尾SHA-256一致；生成器临时重写后精确恢复，Mac配置语义一致。解析HEAD差异确认大幅diff主要为既有Xcode重排/元数据/runpath表示转换，同时含既有iOS DEVELOPMENT_TEAM=L2CGT4PJKX真实签名配置，不能统称无意义重排；本轮无真实工程改动，合并前需分别审查。
+- 证据与逐项真机清单见build/QA/I5-Fix2/Report.md。合成内嵌轨在iOS26.5模拟器已复现自动选中并修后为nil；未播放S01E01实际片源/未目测药丸修前修后，iPhone17Pro的iOS27.0.1/27.2原片、字幕四态、无轨视频、播客、不同进度A/B/C与全屏往返留用户真机终验。修复轮1专项GUI成绩仅沿用，不计本轮新增实测。未改I4同步、/Applications、旧轮QA证据或stash。
+
+
+## 2026-10-27～28 · I5 修复轮 3（点词空白、填充时序、显隐与全屏控件）
+
+- 继续 codex/i5-qa / HEAD 185d5cf，保留前两轮全部工作，不提交/暂存/推送/合并/PR；无模型切换接口，未声称 Luna、未开代理。三份 Docs/I5-*、旧 I5-QA/Fix1/Fix2 共35714文件hash不变，stash@{0}仍在。
+- PlayerView 词命中限定bounds+2pt，空白明确转交列表seek或画面chrome.toggle。仅限bounds后画面换行空白仍被透明overlay吞掉，新增真实坐标红测推动补齐blankTap；最终词中部/边缘、英中空白及查词关闭恢复UI通过。
+- Clock发布既有seek状态/序号，200ms回调Task执行时读取播放器当前位置，避免迟到旧采样；不改统计条件和seek逻辑。填充在seek落定后开始、离场清零；暂停先保存presentation宽度再移除动画，恢复/普通tick连续推进，相同快照不重启动画。修前暂停约67pt退50pt已复现；修后冻结/恢复宽度一致，5次seek/90采样无提交帧后的回跳或离场重填。真机原始跳句肉眼闪烁未稳定复现，仍留硬件终验。
+- 视频调用toggle；暂停常显、按钮interact和3秒/持锁保留，面板打开时可手动显隐且不关面板。全屏白色按钮/Slider/时间，内容88→68pt、含padding72pt，底衬跨横向安全区；竖屏88pt截图前后hash完全相同。
+- 本轮Mac全量140/140（44+96），iOS最终clean test115/115（113 hosted+2 UI），零失败/跳过/expected failure/runtimeWarnings；隔离UI最终3/3。Mac Release固定身份clean build/strict-deep、iOS generic设备无签名Release及普通模拟器Debug clean build均成功，布局契约/diff检查通过。Mac一次性Keychain删并恢复默认/搜索列表；普通模拟器覆盖安装未启动，66个数据库相关文件hash相同，随后仅清本轮38个临时项，其余库hash不变；本轮6个中间App记hash后删除。
+- 错误全部留证：测试UInt8溢出、窗口未接scene、native阴影复合/1级灰阶假设、AX类型/重复匹配、退出旋转前测试runner强制解包、首10ms状态提交前断言，以及blankTap首次漏init参数，均逐项分析修正。一个失败轮wrapper卡在simCtlDiagnose，sample后终止，未封口xcresult不计有效成绩；最终绿测完整封口。产品初版未满足画面空白的两次红测原样保留，未删断言。
+- Tools/build_app.sh临时生成工程后逐字恢复，开工/收尾project SHA256均5e925200eaf2ea3a0902ae78b44fbc327bbbc519a2f9cea07e54226a77d59c01，Mac设置语义相同；既有Team/重排diff原样保留。临时App/UI harness逐字恢复，最终全量/构建均用正式源；不碰同步、/Applications或旧证据。完整逐条根因/修前修后/失败记录/真机清单见build/QA/I5-Fix3/Report.md；真实iPhone、长视频/R2和快速上一/下一句视觉仍待用户终验。
+
+
+## 2026-10-28 · I5 修复轮 4（设置关闭、面板收起、跟随过渡）
+
+- 继续 codex/i5-qa / HEAD 185d5cf，保留前三轮工作，不暂存/提交/推送/合并/PR；未开代理。Docs/I5-* 与旧 I5-QA/Fix1/Fix2/Fix3 共61422文件hash不变，stash引用及清单前后一致。
+- SettingsView 加环境 dismiss 和与证书子页同样的 confirmationAction“完成”/44pt；原 leavePlayer 与全部设置功能代码保留。修前横/竖设置均无完成红，修后按钮返回横屏/竖屏、标题条目与视频暂停规则保留，下滑可关闭；五个真实Tab完成/返回键通过，并额外加强原Tab仍选中断言后1/1绿。
+- IOSVideoPanel 共用 tapVideo：全屏面板打开时先收起并interact显示控件，其余沿原toggle。视频、字幕空白与背景共用；面板内手势、X及move/0.2秒过渡保留。修前暂停状态点视频面板不收起红，修后暂停/播放分支、先收面板后切显隐、3秒隐藏、内滚动/跳句/查词及0:05位置保持均绿。此条按用户新规则覆盖修复轮3“面板独立”入口规则。
+- IOSTranscript 四个跟随入口统一shouldFollow/索引guard后0.25秒easeInOut，移除旧previousIndex/playing+1动画条件。修前后退/暂停上句/远跳0中间位置，前进正对照10；开启跟随只有1次布局修正，不算动画。旧策略测试改真实UIScrollView采样，新增420×280面板尺寸，另有340×400竖屏；最终12种定位各10–13个中间位置，关闭/手动暂停跟随不定位。填充/词命中/WordFlow/PlaybackCoordinator逐字未改。
+- 本轮Mac全量140/140（44+96）；iOS clean test116/116（114 hosted+2 UI），零失败/跳过/expected failure/runtimeWarnings；首次修后专项5/5。全量后仅加强测试Tab selected断言，产品未变，定向1/1通过。Mac固定身份Release、iOS generic设备无签名Release、普通模拟器Debug均clean build成功，strict/deep、静态契约与diff检查通过。
+- 修前两轮红测完整保留：初轮跟随3断言红；完整Before四测试7断言红（设置2/面板1/滚动4），将动画要求加强为≥3中间样本以排除一次布局校正后再修产品，未放宽修后断言。本轮无修后编译/测试失败或flaky重跑，所有xcresult封口；既有SDK/系统/Combine/Keychain警告未改无关代码绕过。
+- 工程生成后精确恢复，SHA256开收均5e925200eaf2ea3a0902ae78b44fbc327bbbc519a2f9cea07e54226a77d59c01，Mac设置语义相同；原Team/序列化diff保留。Mac测试Keychain删且默认/搜索列表恢复。普通模拟器覆盖安装未启动，51数据库相关文件安装前后hash一致；仅清本轮11个临时项和6个中间App，其余库hash不变。正式Mac入口仍build/Lingoholism.app。
+- 证据与逐项根因/前后/真机清单见build/QA/I5-Fix4/Report.md。临时App/UI harness已恢复，正式源仅保留正常回归；合成WAV/短字幕验证不冒充真实R2/真机/长双语素材。横屏XCTest截图预览方向异常不作像素验收；触控、返回后的横屏/条目/状态断言有效。实际iPhone终验与前轮现场未复测项仍待用户核对；未碰同步、/Applications或旧证据。

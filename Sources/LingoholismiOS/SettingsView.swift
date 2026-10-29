@@ -2,6 +2,7 @@ import SwiftUI
 import LingoCore
 
 struct IOSSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: IOSAppModel
     @Environment(\.lingoTheme) private var theme
     @State private var access=""
@@ -87,6 +88,7 @@ struct IOSSettingsView: View {
             .scrollContentBackground(.hidden).background(theme.surface).foregroundStyle(theme.textPrimary)
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline).toolbar(.visible,for:.navigationBar)
             .toolbarBackground(theme.surface,for:.navigationBar)
+            .toolbar { ToolbarItem(placement:.confirmationAction) { Button("完成") { dismiss() }.frame(minHeight:LingoControl.minimumHitArea) } }
             .confirmationDialog("删除此设备的 R2 密钥？",isPresented:$clearR2,titleVisibility:.visible) {
                 Button("删除 R2 密钥",role:.destructive) { do { try model.saveR2(access:"",secret:"",clear:true);message="R2 密钥已删除。" } catch { message=error.localizedDescription } }
             }

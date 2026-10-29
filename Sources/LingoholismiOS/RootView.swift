@@ -11,6 +11,7 @@ struct IOSRootView: View {
     @EnvironmentObject private var model: IOSAppModel
     @Environment(\.lingoTheme) private var theme
     @State private var tab: IOSTab = .home
+    @State private var playerOrigin: IOSTab = .library
     init() { LingoChrome.install() }
     var body: some View {
         TabView(selection:$tab) {
@@ -24,9 +25,7 @@ struct IOSRootView: View {
                         switch destination {
                         case .home: HomeView(open:open)
                         case .library: LibraryView(open:open)
-                        case .learn:
-                            if let item=model.selectedContent ?? model.recent { IOSPlayerPage(item:item,onBack:{ tab = .library }).id(item.id) }
-                            else { LibraryView(open:open) }
+                        case .learn: IOSLearnView(open:open,onBack:{ tab = playerOrigin })
                         case .vocabulary: IOSVocabularyView(review:{ tab = .review },replay:replay)
                         case .review: IOSReviewView(session:model.review,vocabulary:{ tab = .vocabulary },learn:{ tab = .library },replay:replay)
                         }
@@ -35,7 +34,10 @@ struct IOSRootView: View {
                         .toolbar(.hidden,for:.navigationBar)
                 }.tabItem { Label(destination.title,systemImage:destination.symbol) }.badge(destination == .review ? model.due : 0).tag(destination)
             }
-        }.onChange(of:tab) { old,new in if old == .learn && new != .learn { model.leavePlayer() } }
+        }.onChange(of:tab) { old,new in
+            if new == .learn && old != .learn { playerOrigin=old }
+            if old == .learn && new != .learn { model.leavePlayer() }
+        }
             .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()) { _ in model.refreshVocabulary() }
             .tint(theme.brandText)
             .toolbarBackground(theme.surface,for:.tabBar)
@@ -43,6 +45,17 @@ struct IOSRootView: View {
     }
     private func open(_ item: ContentItem) { model.open(item);tab = .learn }
     private func replay(_ word: VocabularyRecord) { Task { if await model.replay(word) { tab = .learn } } }
+}
+/// Observe selection inside the cached tab, so a new item invalidates the player page itself.
+struct IOSLearnView: View {
+    @EnvironmentObject private var model: IOSAppModel
+    let open: (ContentItem) -> Void
+    let onBack: () -> Void
+    var body: some View {
+        if let item=model.selectedContent ?? model.recent {
+            IOSPlayerPage(item:item,onBack:onBack).id(item.id)
+        } else { LibraryView(open:open) }
+    }
 }
 /// Sync status as one or two quiet secondary lines plus a text-only refresh button.
 struct LibraryStatus: View {
@@ -122,7 +135,7 @@ struct HomeView: View {
     private var filtered: [ContentItem] { model.items.filter { $0.matches(filter) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) } }
     var body: some View {
         ScrollView {
-            LazyVStack(alignment:.leading,spacing:0) {
+            VStack(alignment:.leading,spacing:0) {
                 LingoPageHeader("Lingoholism")
                 LingoSearchField(prompt:"搜索视频与播客",text:$search).padding(.top,LingoSpacing.grid)
                 Text("连续 \(model.statistics.streak) 天 · 今日 \(Int(model.statistics.todaySeconds/60)) 分钟 · 本周 \(Int(model.statistics.weekSeconds/60)) 分钟 · \(model.words) 词")

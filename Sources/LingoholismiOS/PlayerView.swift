@@ -62,7 +62,7 @@ struct IOSPlayerFunctionBar: View {
                 Toggle("查词时暂停",isOn:$model.pauseLookup)
             } label: { Label("播放偏好",systemImage:"slider.horizontal.3").font(.caption).frame(minHeight:44).contentShape(Rectangle()) }.foregroundStyle(theme.brandText)
             if coordinator.error != nil { Button("重试",action:retry).font(.caption.weight(.semibold)).foregroundStyle(theme.brandText).frame(minHeight:36).accessibilityLabel("重试播放") }
-        }.padding(.horizontal,LingoSpacing.pageHorizontal).frame(height:44).background(theme.surface)
+        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.horizontal,LingoSpacing.pageHorizontal).frame(height:44).background(theme.surface)
             .overlay(alignment:.bottom) { Rectangle().fill(theme.border).frame(height:1) }
     }
 }
@@ -76,46 +76,49 @@ struct IOSPlaybackControls: View {
     @GestureState private var dragging=false
     @StateObject private var state: PlaybackControlState
     init(coordinator: PlaybackCoordinator,chrome: IOSVideoControlsState?=nil,fullscreenExit: (() -> Void)?=nil) { self.coordinator=coordinator;clock=coordinator.clock;self.chrome=chrome;self.fullscreenExit=fullscreenExit;_state=StateObject(wrappedValue:PlaybackControlState(coordinator:coordinator)) }
+    private var fullscreen: Bool { fullscreenExit != nil }
+    private var controlColor: Color { fullscreen ? theme.mediaOverlayText : theme.brandText }
     var body: some View {
-        VStack(spacing:LingoSpacing.grid) {
+        VStack(spacing:fullscreen ? 2 : LingoSpacing.grid) {
             if fullscreenExit != nil { miniProgress }
             HStack(spacing:0) {
                 HStack(spacing:LingoSpacing.elementGap) {
-                    IOSPlaybackRateControl(coordinator:coordinator,state:state,chrome:chrome)
+                    IOSPlaybackRateControl(coordinator:coordinator,state:state,chrome:chrome).foregroundStyle(controlColor).tint(controlColor)
                     playerIcon("backward.end",label:"上一句") { coordinator.sentence(-1) }.disabled(!coordinator.hasSentenceNavigation)
                 }.frame(width:fullscreenExit == nil ? 96 : 140,alignment:.leading)
                 Spacer(minLength:0)
                 Button { chrome?.interact();coordinator.toggle() } label: {
-                    Image(systemName:clock.playing ? "pause.fill" : "play.fill").font(.title2).frame(width:56,height:56).foregroundStyle(fullscreenExit == nil ? theme.surface : theme.mediaOverlayText).background(fullscreenExit == nil ? theme.brandSolid : theme.transparent,in:Circle()).contentShape(Circle())
+                    Image(systemName:clock.playing ? "pause.fill" : "play.fill").font(fullscreen ? .title3 : .title2).frame(width:fullscreen ? 44 : 56,height:fullscreen ? 44 : 56).foregroundStyle(fullscreenExit == nil ? theme.surface : theme.mediaOverlayText).background(fullscreenExit == nil ? theme.brandSolid : theme.transparent,in:Circle()).contentShape(Circle())
                 }.buttonStyle(.plain).accessibilityLabel(clock.playing ? "暂停" : "播放").disabled(coordinator.loading || coordinator.item == nil)
                 Spacer(minLength:0)
                 HStack(spacing:LingoSpacing.elementGap) {
                     playerIcon("forward.end",label:"下一句") { coordinator.sentence(1) }.disabled(!coordinator.hasSentenceNavigation)
                     Button { chrome?.interact();model.cyclePlayerSubtitles() } label: {
                         VStack(spacing:0) { Image(systemName:"captions.bubble").font(.body);Text(model.playerSubtitleMode.title).font(.caption2) }.frame(width:44,height:44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).foregroundStyle(theme.brandText).accessibilityLabel("字幕循环").accessibilityValue(model.playerSubtitleMode.title)
+                    }.buttonStyle(.plain).foregroundStyle(controlColor).accessibilityLabel("字幕循环").accessibilityValue(model.playerSubtitleMode.title)
                     if let fullscreenExit { playerIcon("arrow.down.right.and.arrow.up.left",label:"退出全屏",action:fullscreenExit) }
                 }.frame(width:fullscreenExit == nil ? 96 : 140,alignment:.trailing)
             }
             if fullscreenExit == nil { miniProgress }
-        }
+        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
     private var miniProgress: some View {
         HStack(spacing:LingoSpacing.elementGap) {
             Text(playerTime(state.position))
             Slider(value:Binding(get:{ min(state.position,max(clock.duration,1)) },set:{ chrome?.interact();state.setPosition($0) }),in:0...max(clock.duration,1),onEditingChanged:{ editing in chrome?.holding(editing,reason:"scrub");state.editingChanged(editing) })
                 .simultaneousGesture(DragGesture(minimumDistance:0).updating($dragging) { _,active,_ in active=true })
-                .onChange(of:dragging) { _,active in chrome?.holding(active,reason:"scrub") }.tint(theme.brandText).accessibilityLabel("播放进度")
+                .onChange(of:dragging) { _,active in chrome?.holding(active,reason:"scrub") }.tint(controlColor).accessibilityLabel("播放进度")
             Text(playerTime(clock.duration))
-        }.font(.caption.monospacedDigit()).foregroundStyle(theme.textSecondary).frame(height:28)
+        }.font(.caption.monospacedDigit()).foregroundStyle(fullscreen ? theme.mediaOverlayText.opacity(0.9) : theme.textSecondary).frame(height:fullscreen ? 22 : 28)
     }
     private func playerIcon(_ symbol: String,label: String,action: @escaping () -> Void) -> some View {
-        Button { chrome?.interact();action() } label: { Image(systemName:symbol).font(.title3).frame(minWidth:44,minHeight:44).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(theme.brandText).accessibilityLabel(label)
+        Button { chrome?.interact();action() } label: { Image(systemName:symbol).font(fullscreen ? .body : .title3).frame(minWidth:44,minHeight:44).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(controlColor).accessibilityLabel(label)
     }
 }
 /// Observe the published display value at the native Menu boundary. Both responsive
 /// layouts share the same state; rebuilding this menu on rate change refreshes UIKit's label.
 private struct IOSPlaybackRateControl: View {
+    @Environment(\.lingoTheme) private var theme
     @ObservedObject var coordinator: PlaybackCoordinator
     @ObservedObject var state: PlaybackControlState
     var chrome: IOSVideoControlsState?
@@ -127,7 +130,7 @@ private struct IOSPlaybackRateControl: View {
                     .popover(isPresented:$presented) {
                         VStack { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { value in
                             Button(String(format:"%.3gx",value)) { coordinator.rate=Float(value);presented=false }.frame(minWidth:44,minHeight:44)
-                        } }.padding().presentationCompactAdaptation(.popover)
+                        } }.padding().foregroundStyle(theme.textPrimary).tint(theme.brandText).presentationCompactAdaptation(.popover)
                     }.onChange(of:presented) { _,value in chrome.holding(value,reason:"rate") }
             } else {
                 Menu { ForEach([0.5,0.75,1,1.25,1.5],id:\.self) { value in Button(String(format:"%.3gx",value)) { coordinator.rate=Float(value) } } } label: { label }.id(state.rateText)
@@ -154,7 +157,7 @@ struct IOSPlayerHeader: View {
                 Spacer()
                 Menu { Button("设置",systemImage:"gearshape",action:settings) } label: { Image(systemName:"ellipsis").frame(width:44,height:44).contentShape(Rectangle()) }.accessibilityLabel("播放菜单")
             }
-        }.buttonStyle(.plain).foregroundStyle(theme.mediaOverlayText).frame(height:44).modifier(IOSMediaChrome())
+        }.buttonStyle(.plain).foregroundStyle(theme.mediaOverlayText).frame(height:44).modifier(IOSMediaChrome()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 private struct IOSAudioPanel: View {
@@ -195,7 +198,7 @@ struct IOSVideoPanel: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                IOSPlayerSurface(player:coordinator.player,fullscreen:fullscreen).background(fullscreen ? theme.mediaOverlayInk : theme.surfaceSubtle).ignoresSafeArea(fullscreen ? .container : []).contentShape(Rectangle()).onTapGesture { chrome.interact() }.accessibilityLabel("视频画面，点按切换控制栏")
+                IOSPlayerSurface(player:coordinator.player,fullscreen:fullscreen).background(fullscreen ? theme.mediaOverlayInk : theme.surfaceSubtle).ignoresSafeArea(fullscreen ? .container : []).contentShape(Rectangle()).onTapGesture { tapVideo() }.accessibilityLabel("视频画面，点按切换控制栏")
                 if !clock.playing {
                     Button { chrome.interact();coordinator.toggle() } label: {
                         Image(systemName:"play.fill").font(.system(size:40)).foregroundStyle(theme.mediaOverlayText).frame(width:72,height:72).modifier(IOSMediaChrome()).contentShape(Circle())
@@ -204,9 +207,16 @@ struct IOSVideoPanel: View {
                 VStack(spacing:LingoSpacing.grid) {
                     if chrome.visible { IOSPlayerHeader(title:coordinator.item?.title ?? "",back:onBack,settings:openSettings).transition(.opacity) }
                     Spacer(minLength:0)
-                    IOSCurrentSubtitle(coordinator:coordinator).padding(.horizontal,fullscreen ? 60 : LingoSpacing.elementGap)
+                    // Word gestures take precedence; caption whitespace uses the video tap action.
+                    IOSCurrentSubtitle(coordinator:coordinator,blankTap:tapVideo).padding(.horizontal,fullscreen ? 60 : LingoSpacing.elementGap)
+                        .contentShape(Rectangle()).onTapGesture { tapVideo() }
                     if fullscreen,chrome.visible {
-                        IOSPlaybackControls(coordinator:coordinator,chrome:chrome,fullscreenExit:exit).padding(.horizontal,LingoSpacing.cardPadding).modifier(IOSFullscreenControlsBackdrop()).modifier(IOSMediaChrome())
+                        IOSPlaybackControls(coordinator:coordinator,chrome:chrome,fullscreenExit:exit)
+                            .padding(.leading,max(LingoSpacing.elementGap,geometry.safeAreaInsets.leading))
+                            .padding(.trailing,max(LingoSpacing.elementGap,geometry.safeAreaInsets.trailing))
+                            .padding(.vertical,2).frame(maxWidth:.infinity)
+                            .modifier(IOSFullscreenControlsBackdrop()).modifier(IOSMediaChrome())
+                            .ignoresSafeArea(.container,edges:.horizontal)
                     }
                 }
                 if !fullscreen && chrome.visible {
@@ -227,6 +237,10 @@ struct IOSVideoPanel: View {
         }.onReceive(clock.$playing.removeDuplicates()) { chrome.playing($0) }
             .onChange(of:model.lookup?.presented == true,initial:true) { _,value in chrome.lookup(value) }
             .onChange(of:showingTranscript) { _,value in chrome.holding(value,reason:"transcript") }
+    }
+    private func tapVideo() {
+        if fullscreen && showingTranscript { showingTranscript=false;chrome.interact() }
+        else { chrome.toggle() }
     }
     private func panelButton(_ symbol: String,label: String,action: @escaping () -> Void) -> some View {
         IOSMediaIconButton(symbol:symbol,label:label) { chrome.interact();action() }
@@ -272,14 +286,15 @@ struct IOSCurrentSubtitle: View {
     @Environment(\.lingoTheme) private var theme
     @ObservedObject var coordinator: PlaybackCoordinator
     @ObservedObject var clock: PlaybackClock
-    init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
+    init(coordinator: PlaybackCoordinator,blankTap: (() -> Void)?=nil) { self.coordinator=coordinator;clock=coordinator.clock;self.blankTap=blankTap }
+    var blankTap: (() -> Void)?=nil
     var body: some View {
         let frame=IOSPlayerSubtitleFrame(position:clock.position,cues:coordinator.cues)
         if let cue=frame.cue,let index=frame.index,(model.playerEnglish && !cue.english.isEmpty) || (model.playerChinese && !cue.chinese.isEmpty) {
             VStack(alignment:.center,spacing:LingoSpacing.grid) {
-                if model.playerEnglish,!cue.english.isEmpty { IOSSubtitleWords(cue:cue,style:.media) }
+                if model.playerEnglish,!cue.english.isEmpty { IOSSubtitleWords(cue:cue,style:.media,blankTap:blankTap) }
                 if model.playerChinese,!cue.chinese.isEmpty { Text(cue.chinese).font(.subheadline).foregroundStyle(theme.mediaOverlayText) }
-            }.multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true).modifier(IOSCaptionBackdrop())
+            }.multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true).modifier(IOSCaptionBackdrop()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .overlay(alignment:.topLeading) { IOSCueBadge(number:index+1,media:true).offset(y:-20) }
                 .padding(.top,20)
                 .frame(maxWidth:.infinity,alignment:.center).accessibilityIdentifier("player.subtitle.overlay")
@@ -331,7 +346,6 @@ struct IOSPlayerSurface: UIViewRepresentable {
 }
 enum IOSTranscriptFollowMotion {
     static let duration=0.25
-    static func animate(from previous: Int?,to next: Int?,playing: Bool) -> Bool { playing && previous != nil && next == previous.map { $0+1 } }
 }
 /// The retained index is presentation only; captions and playback keep their original timelines.
 struct IOSTranscriptFrame {
@@ -355,7 +369,6 @@ struct IOSTranscript: View {
     @ObservedObject var coordinator: PlaybackCoordinator
     private let clock: PlaybackClock
     @ObservedObject var followState: IOSTranscriptFollowState
-    @State private var previousIndex: Int?
     init(coordinator: PlaybackCoordinator,followState: IOSTranscriptFollowState) { self.coordinator=coordinator;clock=coordinator.clock;self.followState=followState }
     var body: some View {
         VStack(alignment:.leading,spacing:LingoSpacing.grid) {
@@ -371,28 +384,24 @@ struct IOSTranscript: View {
                     }.overlay(alignment:.topTrailing) {
                         if followState.enabled && !followState.following { Button("回到当前句") { followState.following=true }.font(.caption).padding(LingoSpacing.elementGap).background(theme.surface,in:Capsule()) }
                     }.simultaneousGesture(DragGesture(minimumDistance:4).onChanged { _ in followState.following=false })
-                        .onReceive(clock.$cueIndex.removeDuplicates()) { index in
-                            guard let index else { return }
-                            let animate=IOSTranscriptFollowMotion.animate(from:previousIndex,to:index,playing:clock.playing)
-                            previousIndex=index
-                            guard followState.shouldFollow,coordinator.cues.indices.contains(index) else { return }
-                            if animate { withAnimation(.easeInOut(duration:IOSTranscriptFollowMotion.duration)) { proxy.scrollTo(coordinator.cues[index].id,anchor:.center) } }
-                            else { proxy.scrollTo(coordinator.cues[index].id,anchor:.center) }
-                        }
+                        .onReceive(clock.$cueIndex.removeDuplicates()) { index in follow(proxy,index:index) }
                         .onChange(of:followState.following) { _,value in
-                            if value,followState.enabled,let index=IOSTranscriptFrame.index(position:clock.position,cues:coordinator.cues) { withAnimation(.easeInOut(duration:IOSTranscriptFollowMotion.duration)) { proxy.scrollTo(coordinator.cues[index].id,anchor:.center) } }
+                            if value { follow(proxy,index:IOSTranscriptFrame.index(position:clock.position,cues:coordinator.cues)) }
                         }
                         .onChange(of:followState.enabled) { _,value in
-                            if value,let index=IOSTranscriptFrame.index(position:clock.position,cues:coordinator.cues) { proxy.scrollTo(coordinator.cues[index].id,anchor:.center) }
+                            if value { follow(proxy,index:IOSTranscriptFrame.index(position:clock.position,cues:coordinator.cues)) }
                         }
                         .onChange(of:model.autoFollow) { _,value in
                             followState.setEnabled(value)
-                            if value,followState.shouldFollow,let index=IOSTranscriptFrame.index(position:clock.position,cues:coordinator.cues) { proxy.scrollTo(coordinator.cues[index].id,anchor:.center) }
+                            if value { follow(proxy,index:IOSTranscriptFrame.index(position:clock.position,cues:coordinator.cues)) }
                         }
-                        .onChange(of:coordinator.item?.id) { _,_ in previousIndex=nil }
                 }
             }
         }
+    }
+    private func follow(_ proxy: ScrollViewProxy,index: Int?) {
+        guard followState.shouldFollow,let index,coordinator.cues.indices.contains(index) else { return }
+        withAnimation(.easeInOut(duration:IOSTranscriptFollowMotion.duration)) { proxy.scrollTo(coordinator.cues[index].id,anchor:.center) }
     }
 }
 struct IOSTranscriptRow: View {
@@ -407,11 +416,11 @@ struct IOSTranscriptRow: View {
     var body: some View {
         VStack(alignment:.leading,spacing:LingoSpacing.grid) {
             HStack(spacing:LingoSpacing.grid) { IOSCueBadge(number:index+1);Text("- "+playerTime(Double(cue.startMs)/1000)).font(.caption.monospacedDigit()).foregroundStyle(theme.textSecondary) }.allowsHitTesting(false)
-            if !cue.english.isEmpty { IOSSubtitleWords(cue:cue,style:isCurrent ? .currentTranscript : .transcript) }
+            if !cue.english.isEmpty { IOSSubtitleWords(cue:cue,style:isCurrent ? .currentTranscript : .transcript,blankTap:{ coordinator.seek(Double(cue.startMs)/1000) }) }
             if !cue.chinese.isEmpty { Text(cue.chinese).font(.system(size:chineseSize)).tracking(-0.2).foregroundStyle(isCurrent ? theme.playerCurrentText : theme.textSecondary).allowsHitTesting(false) }
         }.padding(LingoSpacing.elementGap).frame(maxWidth:.infinity,alignment:.leading)
             .background {
-                IOSTranscriptBackground(clock:coordinator.clock,cues:coordinator.cues,index:index,rate:coordinator.rate)
+                IOSTranscriptBackground(clock:coordinator.clock,cues:coordinator.cues,cue:cue,index:index,rate:coordinator.rate)
                     .contentShape(RoundedRectangle(cornerRadius:LingoRadius.card)).onTapGesture { coordinator.seek(Double(cue.startMs)/1000) }
             }.id(cue.id)
             .onReceive(coordinator.clock.$position.map { IOSTranscriptFrame.index(position:$0,cues:coordinator.cues) }.removeDuplicates()) { isCurrent=$0 == index }
@@ -421,38 +430,72 @@ private struct IOSTranscriptBackground: View {
     @Environment(\.lingoTheme) private var theme
     @ObservedObject var clock: PlaybackClock
     let cues: [BilingualCue]
+    // A departing row can outlive the coordinator's timeline during a media switch.
+    let cue: BilingualCue
     let index: Int
     let rate: Float
     var body: some View {
         let current=IOSTranscriptFrame.index(position:clock.position,cues:cues) == index
-        let cue=cues[index]
         let fraction=current ? IOSTranscriptFrame.progress(position:clock.position,cue:cue) : 0
         let remaining=current ? max(0,Double(cue.endMs)/1000-clock.position)/Double(max(rate,0.01)) : 0
-        IOSProgressFill(fraction:fraction,remaining:remaining,playing:current && clock.playing && !clock.buffering,base:theme.surfaceSubtle,fill:theme.brandSoft)
+        IOSProgressFill(fraction:fraction,remaining:remaining,playing:current && clock.playing && !clock.buffering && !clock.seeking,active:current,resetRevision:clock.seekRevision,base:theme.surfaceSubtle,fill:theme.brandSoft)
     }
 }
 struct IOSProgressFill: UIViewRepresentable {
     let fraction: Double
     let remaining: Double
     let playing: Bool
+    var active=true
+    var resetRevision=0
     let base: Color
     let fill: Color
     func makeUIView(context: Context) -> IOSProgressFillView { IOSProgressFillView() }
-    func updateUIView(_ view: IOSProgressFillView,context: Context) { view.configure(fraction:fraction,remaining:remaining,playing:playing,base:UIColor(base),color:UIColor(fill)) }
+    func updateUIView(_ view: IOSProgressFillView,context: Context) { view.configure(fraction:fraction,remaining:remaining,playing:playing,base:UIColor(base),color:UIColor(fill),active:active,resetRevision:resetRevision) }
 }
 final class IOSProgressFillView: UIView {
     let fill=CALayer()
     private var fraction=0.0,remaining=0.0,playing=false
+    private var active=true,configured=false,resetRevision=0
+    private var frozenFraction=0.0,animationStart=0.0,animationDuration=0.0
     private var drawnSize=CGSize.zero
     override init(frame: CGRect) { super.init(frame:frame);layer.cornerRadius=LingoRadius.card;layer.masksToBounds=true;fill.anchorPoint = .zero;layer.addSublayer(fill);isUserInteractionEnabled=false }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func configure(fraction: Double,remaining: Double,playing: Bool,base: UIColor,color: UIColor) { self.fraction=fraction;self.remaining=remaining;self.playing=playing;backgroundColor=base;fill.backgroundColor=color.cgColor;drawProgress() }
-    override func layoutSubviews() { super.layoutSubviews();if drawnSize != bounds.size { drawProgress() } }
+    func configure(fraction: Double,remaining: Double,playing: Bool,base: UIColor,color: UIColor,active: Bool=true,resetRevision: Int=0) {
+        let reset = !configured || self.resetRevision != resetRevision || self.active != active
+        let changed = self.fraction != fraction || self.remaining != remaining || self.playing != playing
+        let visual=visibleFraction()
+        self.fraction=fraction;self.remaining=remaining;self.playing=playing;self.active=active;self.resetRevision=resetRevision;configured=true
+        backgroundColor=base
+        CATransaction.begin();CATransaction.setDisableActions(true);fill.backgroundColor=color.cgColor;CATransaction.commit()
+        guard reset || changed else { return }
+        let target=min(1,max(0,fraction))
+        if reset || !active { frozenFraction=active ? target : 0 }
+        else { frozenFraction=max(target,visual) }
+        drawProgress()
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if drawnSize != bounds.size { frozenFraction=visibleFraction();drawProgress() }
+    }
+    private func visibleFraction() -> Double {
+        guard playing,animationDuration>0 else { return frozenFraction }
+        if let presentation=fill.presentation(),drawnSize.width>0 { return min(1,max(0,presentation.bounds.width/drawnSize.width)) }
+        return min(1,frozenFraction+(1-frozenFraction)*max(0,CACurrentMediaTime()-animationStart)/animationDuration)
+    }
     private func drawProgress() {
         drawnSize=bounds.size;fill.removeAllAnimations()
-        let start=bounds.width*min(1,max(0,fraction))
-        CATransaction.begin();CATransaction.setDisableActions(true);fill.position = .zero;fill.bounds=CGRect(x:0,y:0,width:playing && remaining>0 ? bounds.width : start,height:bounds.height);CATransaction.commit()
-        if playing,remaining>0,bounds.width>0 { let animation=CABasicAnimation(keyPath:"bounds.size.width");animation.fromValue=start;animation.toValue=bounds.width;animation.duration=remaining;animation.timingFunction=CAMediaTimingFunction(name:.linear);fill.add(animation,forKey:"cue-progress") }
+        // Continue from the displayed width between clock ticks. A seek revision
+        // explicitly discards that continuity for both arriving and departing rows.
+        animationDuration=playing && active && fraction<1 ? max(0,remaining)*(1-frozenFraction)/(1-fraction) : 0
+        animationStart=CACurrentMediaTime()
+        let start=bounds.width*frozenFraction
+        CATransaction.begin();CATransaction.setDisableActions(true);fill.position = .zero;fill.bounds=CGRect(x:0,y:0,width:animationDuration>0 ? bounds.width : start,height:bounds.height);CATransaction.commit()
+        if animationDuration>0,bounds.width>0 {
+            let animation=CABasicAnimation(keyPath:"bounds.size.width")
+            animation.fromValue=start;animation.toValue=bounds.width;animation.duration=animationDuration
+            animation.beginTime=fill.convertTime(animationStart,from:nil);animation.timingFunction=CAMediaTimingFunction(name:.linear)
+            fill.add(animation,forKey:"cue-progress")
+        }
     }
 }
 private struct WordBoundsKey: PreferenceKey {
@@ -460,8 +503,12 @@ private struct WordBoundsKey: PreferenceKey {
     static func reduce(value: inout [Int:Anchor<CGRect>],nextValue: () -> [Int:Anchor<CGRect>]) { value.merge(nextValue(),uniquingKeysWith:{ _,new in new }) }
 }
 enum IOSWordHitTarget {
+    static let tolerance: CGFloat=2
     static func closest(to point: CGPoint,frames: [Int:CGRect]) -> Int? {
-        frames.min { lhs,rhs in
+        frames.filter {
+            let rect=$0.value.insetBy(dx:-tolerance,dy:-tolerance)
+            return point.x>=rect.minX && point.x<=rect.maxX && point.y>=rect.minY && point.y<=rect.maxY
+        }.min { lhs,rhs in
             func distance(_ rect: CGRect) -> CGFloat {
                 let dx=max(rect.minX-point.x,0,point.x-rect.maxX),dy=max(rect.minY-point.y,0,point.y-rect.maxY)
                 return dx*dx+dy*dy
@@ -477,6 +524,7 @@ struct IOSSubtitleWords: View {
     @Environment(\.lingoTheme) private var theme
     let cue: BilingualCue
     var style=IOSSubtitleWordStyle.standard
+    var blankTap: (() -> Void)?=nil
     @ScaledMetric(relativeTo:.body) private var transcriptSize: CGFloat=17
     private var color: Color { switch style { case .currentTranscript: theme.playerCurrentText;case .media: theme.mediaOverlayText;default: theme.textPrimary } }
     private var textFont: Font { style == .transcript || style == .currentTranscript ? .system(size:transcriptSize) : .subheadline }
@@ -494,10 +542,12 @@ struct IOSSubtitleWords: View {
             }
         }.overlayPreferenceValue(WordBoundsKey.self) { anchors in
             GeometryReader { geometry in
-                // One full-width sentence target with compact text rows. Resolve the tap against
-                // visual word bounds rather than overlapping per-word overlays.
+                let frames=anchors.mapValues { geometry[$0] }
+                // Route unmatched points to the same row/video action. A transparent
+                // SwiftUI sentence overlay does not reliably pass them to siblings.
                 theme.transparent.contentShape(Rectangle()).onTapGesture { point in
-                    if let offset=IOSWordHitTarget.closest(to:point,frames:anchors.mapValues { geometry[$0] }) { select(offset) }
+                    if let offset=IOSWordHitTarget.closest(to:point,frames:frames) { select(offset) }
+                    else { blankTap?() }
                 }.accessibilityHidden(true)
             }
         }
@@ -549,7 +599,7 @@ struct WordFlow: Layout {
     func holding(_ value: Bool,reason: String="control") { if value { holds.insert(reason) } else { holds.remove(reason) };interact() }
     func lookup(_ value: Bool) { guard value != lookupOpen else { return };lookupOpen=value;interact() }
     func toggle() {
-        if !isPlaying || lookupOpen || held { interact();return }
+        if !isPlaying || lookupOpen || !holds.subtracting(["transcript"]).isEmpty { interact();return }
         if visible { timer?.cancel();deadline=nil;visible=false } else { interact() }
     }
     func interact() {

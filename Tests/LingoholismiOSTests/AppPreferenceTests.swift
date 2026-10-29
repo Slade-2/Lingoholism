@@ -166,7 +166,7 @@ import LingoCore
         XCTAssertEqual(animation.fromValue as? Double,50);XCTAssertEqual(animation.toValue as? Double,200);XCTAssertEqual(animation.duration,1.5)
         view.configure(fraction:1,remaining:0,playing:true,base:.white,color:.blue)
         XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,200)
-        view.configure(fraction:0.3,remaining:1,playing:false,base:.white,color:.blue)
+        view.configure(fraction:0.3,remaining:1,playing:false,base:.white,color:.blue,resetRevision:1)
         XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,60)
     }
     func testTranscriptFillDenseSamplesAcrossVariableCueDurationsAndGaps() throws {
@@ -196,7 +196,7 @@ import LingoCore
         let paused=IOSProgressFillView(frame:CGRect(x:0,y:0,width:200,height:48))
         paused.configure(fraction:0.75,remaining:0,playing:false,base:.white,color:.blue)
         XCTAssertNil(paused.fill.animation(forKey:"cue-progress"));XCTAssertEqual(paused.fill.bounds.width,150)
-        paused.configure(fraction:0.25,remaining:0,playing:false,base:.white,color:.blue) // seek recomputes from the new media position
+        paused.configure(fraction:0.25,remaining:0,playing:false,base:.white,color:.blue,resetRevision:1) // seek recomputes from the new media position
         XCTAssertNil(paused.fill.animation(forKey:"cue-progress"));XCTAssertEqual(paused.fill.bounds.width,50)
         print("iOS transcript fill: \(samples) samples at 10ms across 0.6/2.0/1.2s cues and 0.5/3.0s gaps; pause and seek widths verified")
     }
@@ -237,11 +237,46 @@ import LingoCore
         print("iOS paired-caption boundary sweep: \(samples) samples, \(mismatchCount) mismatches; first: \(mismatches.joined(separator:"; "))")
         XCTAssertTrue(mismatches.isEmpty,"iOS overlay/list pairing mismatch in synthetic 1ms-skew timeline: \(mismatches.joined(separator:"; "))")
     }
-    func testFollowOnlyAnimatesPlayingAdjacentSentence() {
-        XCTAssertTrue(IOSTranscriptFollowMotion.animate(from:0,to:1,playing:true))
-        for (old,new,playing) in [(nil,1,true),(0,3,true),(1,0,true),(0,1,false)] as [(Int?,Int?,Bool)] { XCTAssertFalse(IOSTranscriptFollowMotion.animate(from:old,to:new,playing:playing)) }
-        let shared=IOSTranscriptFollowState();shared.following=false
-        XCTAssertFalse(shared.following);shared.following=true;XCTAssertTrue(shared.following)
+    func testFollowScrollAnimatesBackwardForwardPausedAndResume() async throws { try await checkFollowScroll(width:340,height:400) }
+    func testFullscreenPanelFollowScrollAnimatesInBothDirections() async throws { try await checkFollowScroll(width:420,height:280) }
+    private func checkFollowScroll(width:CGFloat,height:CGFloat) async throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent("I5-Fix4-Follow-"+UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache")),coordinator=model.playback,follow=IOSTranscriptFollowState()
+        coordinator.freezeClockForPreview()
+        func stamp(_ second:Int)->String { String(format:"00:%02d:%02d,000",second/60,second%60) }
+        let english=(0..<60).map { "\($0+1)\n\(stamp($0)) --> \(stamp($0+1))\nSentence \($0+1)" }.joined(separator:"\n\n")
+        coordinator.cues=SubtitleTimeline.merge(english:SRTParser.parse(english),chinese:[])
+        coordinator.clock.position=30;coordinator.clock.cueIndex=30;coordinator.clock.playing=true
+        let host=UIHostingController(rootView:IOSTranscript(coordinator:coordinator,followState:follow).environmentObject(model).frame(width:width,height:height))
+        let window=UIWindow(windowScene:try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController=host;window.makeKeyAndVisible();host.view.frame=window.bounds;host.view.layoutIfNeeded()
+        defer { window.isHidden=true;window.rootViewController=nil }
+        try await Task.sleep(for:.milliseconds(400))
+        func descendants(_ v:UIView)->[UIView] { [v]+v.subviews.flatMap { descendants($0) } }
+        let scroll=try XCTUnwrap(descendants(host.view).first { $0 is UIScrollView } as? UIScrollView)
+        func offset()->Double { Double(scroll.layer.presentation()?.bounds.origin.y ?? scroll.contentOffset.y) }
+        var records=["scenario,sample,offset"]
+        func transition(_ name:String,_ action:()->Void) async throws {
+            let start=offset();action();var samples=[Double]()
+            for sample in 0..<24 { try await Task.sleep(for:.milliseconds(16));let value=offset();samples.append(value);records.append("\(name),\(sample),\(value)") }
+            let end=offset(),low=min(start,end),high=max(start,end)
+            XCTAssertGreaterThan(abs(end-start),5,"\(name) must reach a different row")
+            XCTAssertGreaterThanOrEqual(samples.filter { $0>low+2 && $0<high-2 }.count,3,"\(name) needs intermediate displayed offsets, start=\(start), end=\(end), samples=\(samples)")
+            print("Fix4 follow \(name): \(start) → \(end), intermediate=\(samples.filter { $0>low+2 && $0<high-2 }.count)")
+        }
+        try await transition("playing-backward") { coordinator.clock.position=29;coordinator.clock.cueIndex=29 }
+        try await transition("playing-next") { coordinator.clock.position=30;coordinator.clock.cueIndex=30 }
+        coordinator.clock.playing=false
+        try await transition("paused-previous") { coordinator.clock.position=28;coordinator.clock.cueIndex=28 }
+        try await transition("paused-far-forward") { coordinator.clock.position=44;coordinator.clock.cueIndex=44 }
+        follow.setEnabled(false);let stopped=offset();coordinator.clock.position=20;coordinator.clock.cueIndex=20
+        try await Task.sleep(for:.milliseconds(350));XCTAssertEqual(offset(),stopped,accuracy:1,"Follow off must not reposition")
+        try await transition("enable-follow") { follow.setEnabled(true) }
+        follow.following=false;let manual=offset();coordinator.clock.position=24;coordinator.clock.cueIndex=24
+        try await Task.sleep(for:.milliseconds(350));XCTAssertEqual(offset(),manual,accuracy:1,"Manual-scroll suspension must remain")
+        try await transition("return-current") { follow.following=true }
+        let attachment=XCTAttachment(string:records.joined(separator:"\n"));attachment.name="Fix4-follow-offsets.csv";attachment.lifetime = .keepAlways;add(attachment)
     }
     func testTranscriptRowRendersBothLanguagesInEveryPlayerModeAndLegacyListState() throws {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -518,6 +553,171 @@ import LingoCore
         chrome.playing(false);XCTAssertTrue(chrome.visible);XCTAssertNil(chrome.deadline)
         chrome.expire(at:100);XCTAssertTrue(chrome.visible)
         chrome.interact();chrome.expire(at:1000);XCTAssertTrue(chrome.visible)
+    }
+
+    func testFix3WordBlankSpaceDoesNotResolveToLastWord() {
+        let frames=[0:CGRect(x:0,y:0,width:30,height:20),4:CGRect(x:35,y:0,width:40,height:20),9:CGRect(x:0,y:24,width:15,height:20)]
+        XCTAssertNil(IOSWordHitTarget.closest(to:CGPoint(x:240,y:10),frames:frames))
+        XCTAssertNil(IOSWordHitTarget.closest(to:CGPoint(x:90,y:34),frames:frames))
+        XCTAssertEqual(IOSWordHitTarget.closest(to:CGPoint(x:75,y:10),frames:frames),4)
+        XCTAssertEqual(IOSWordHitTarget.closest(to:CGPoint(x:76,y:10),frames:frames),4)
+    }
+    func testFix3PauseFreezesPresentationAndResumeContinues() async throws {
+        let view=IOSProgressFillView(frame:CGRect(x:0,y:0,width:200,height:48))
+        let host=UIViewController(),window=UIWindow(windowScene:try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController=host;window.makeKeyAndVisible();host.view.addSubview(view)
+        view.layoutIfNeeded();try await Task.sleep(for:.milliseconds(50))
+        defer { window.isHidden=true;window.rootViewController=nil }
+        view.configure(fraction:0.25,remaining:1.5,playing:true,base:.white,color:.blue)
+        try await Task.sleep(for:.milliseconds(160))
+        let before=try XCTUnwrap(view.fill.presentation()).bounds.width
+        XCTAssertGreaterThan(before,55)
+        view.configure(fraction:0.25,remaining:1.5,playing:false,base:.white,color:.blue)
+        let frozen=view.fill.bounds.width
+        XCTAssertGreaterThanOrEqual(frozen,before-1,"Pause must retain the visible interpolated width")
+        XCTAssertNil(view.fill.animation(forKey:"cue-progress"))
+        view.configure(fraction:0.25,remaining:1.5,playing:true,base:.white,color:.blue)
+        let resumed=try XCTUnwrap(view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(resumed.fromValue as? Double),Double(frozen)-1)
+        print("Fix3 pause width: before=\(before), frozen=\(frozen), resume=\(String(describing:resumed.fromValue))")
+    }
+    func testFix3UnchangedSnapshotDoesNotRestartFill() async throws {
+        let view=IOSProgressFillView(frame:CGRect(x:0,y:0,width:200,height:48))
+        let host=UIViewController(),window=UIWindow(windowScene:try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController=host;window.makeKeyAndVisible();host.view.addSubview(view)
+        defer { window.isHidden=true;window.rootViewController=nil }
+        view.layoutIfNeeded();try await Task.sleep(for:.milliseconds(50))
+        view.configure(fraction:0,remaining:1,playing:true,base:.white,color:.blue)
+        let original=try XCTUnwrap(view.fill.animation(forKey:"cue-progress"))
+        try await Task.sleep(for:.milliseconds(120))
+        let before=try XCTUnwrap(view.fill.presentation()).bounds.width
+        XCTAssertGreaterThan(before,10)
+        view.configure(fraction:0,remaining:1,playing:true,base:.white,color:.blue)
+        let animation=try XCTUnwrap(view.fill.animation(forKey:"cue-progress"))
+        XCTAssertEqual(animation.beginTime,original.beginTime,"An unchanged clock snapshot must retain its animation timeline")
+        try await Task.sleep(for:.milliseconds(20))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(view.fill.presentation()).bounds.width,before-1)
+    }
+    func testFix3FullscreenControlsAreCompactAndWhite() throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        model.playback.freezeClockForPreview();model.playback.cues=layoutCues();model.playback.clock.duration=100
+        model.playback.item=ContentItem(id:"fix3",title:"Fix3",kind:.video,source:.local,addedAt:"",mediaKey:"fix3")
+        for fullscreen in [false,true] {
+            let renderer=ImageRenderer(content:IOSPlaybackControls(coordinator:model.playback,chrome:fullscreen ? IOSVideoControlsState() : nil,fullscreenExit:fullscreen ? {} : nil).environmentObject(model).padding(.horizontal,20).background(Color.black).frame(width:760))
+            let image=try XCTUnwrap(renderer.uiImage),pixels=try rgba(image)
+            let capture=FileManager.default.temporaryDirectory.appendingPathComponent("Lingoholism-I5Fix3-controls-\(fullscreen).png")
+            try image.pngData()?.write(to:capture);print("Fix3 controls capture: \(capture.path), size=\(image.size)")
+            if fullscreen {
+                XCTAssertLessThanOrEqual(image.size.height,72)
+                var blue=0,white=0
+                for o in stride(from:0,to:pixels.bytes.count,by:4) {
+                    if pixels.bytes[o+2]>100 && Int(pixels.bytes[o+2])>Int(pixels.bytes[o])+30 { blue+=1 }
+                    if pixels.bytes[o]>230 && pixels.bytes[o+1]>230 && pixels.bytes[o+2]>230 { white+=1 }
+                }
+                XCTAssertEqual(blue,0);XCTAssertGreaterThan(white,100)
+            }
+        }
+    }
+
+    func testFix3TranscriptHoldAllowsExplicitToggleAndKeepsPanelIndependent() {
+        let chrome=IOSVideoControlsState(now:{0})
+        chrome.playing(true);chrome.holding(true,reason:"transcript")
+        chrome.toggle();XCTAssertFalse(chrome.visible)
+        chrome.toggle();XCTAssertTrue(chrome.visible)
+        chrome.expire(at:100);XCTAssertTrue(chrome.visible,"The panel's existing automatic-hide hold remains")
+        chrome.holding(true,reason:"scrub");chrome.toggle();XCTAssertTrue(chrome.visible)
+        chrome.playing(false);chrome.toggle();XCTAssertTrue(chrome.visible)
+    }
+    func testFix3SeekAndPauseKeepHostedRowsContinuous() async throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let url=root.appendingPathComponent("audio.wav");try IOSFoundationTests().wave(url)
+        var data=try Data(contentsOf:url);data.append(Data(count:9*16000))
+        var riff=UInt32(data.count-8).littleEndian,pcm=UInt32(data.count-44).littleEndian
+        withUnsafeBytes(of:&riff) { data.replaceSubrange(4..<8,with:$0) };withUnsafeBytes(of:&pcm) { data.replaceSubrange(40..<44,with:$0) };try data.write(to:url)
+        let model=IOSAppModel(dataDirectory:root.appendingPathComponent("User"),cacheDirectory:root.appendingPathComponent("Cache")),coordinator=model.playback
+        let en="1\n00:00:00,000 --> 00:00:03,000\nOne sentence\n\n2\n00:00:03,000 --> 00:00:06,000\nNext sentence\n\n3\n00:00:06,000 --> 00:00:09,000\nLast sentence"
+        await coordinator.load(ContentItem(id:"fix3-seek",title:"Fix3 seek",kind:.audio,source:.local,addedAt:"",mediaKey:url.path,durationMs:10000),store:nil,rate:1,onSave:{},resolve:{PlaybackMedia(url:url,english:en)})
+        defer { coordinator.unload() }
+        for _ in 0..<100 where coordinator.clock.seeking || coordinator.player.currentItem?.status != .readyToPlay { try await Task.sleep(for:.milliseconds(10)) }
+        let content=VStack { ForEach(Array(coordinator.cues.enumerated()),id:\.offset) { index,cue in IOSTranscriptRow(cue:cue,index:index,coordinator:coordinator) } }.environmentObject(model).frame(width:300)
+        let host=UIHostingController(rootView:content),window=UIWindow(windowScene:try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController=host;window.makeKeyAndVisible();host.view.frame=window.bounds;host.view.layoutIfNeeded()
+        defer { window.isHidden=true;window.rootViewController=nil }
+        func descendants(_ v:UIView)->[UIView] { [v]+v.subviews.flatMap { descendants($0) } }
+        try await Task.sleep(for:.milliseconds(100))
+        let fills=descendants(host.view).compactMap { $0 as? IOSProgressFillView }.sorted { host.view.convert($0.bounds,from:$0).minY < host.view.convert($1.bounds,from:$1).minY }
+        XCTAssertEqual(fills.count,3);guard fills.count == 3 else { return }
+        coordinator.play();try await Task.sleep(for:.milliseconds(250))
+        var samples=["target,index,sample,width,position,seeking"]
+        for index in [1,0,1,2,1] {
+            let target=Double(coordinator.cues[index].startMs)/1000,revision=coordinator.clock.seekRevision
+            coordinator.seek(target)
+            XCTAssertTrue(coordinator.clock.seeking);XCTAssertEqual(coordinator.clock.seekRevision,revision+1)
+            var previous: CGFloat=0
+            for sample in 0..<18 {
+                try await Task.sleep(for:.milliseconds(10))
+                let width=fills[index].fill.presentation()?.bounds.width ?? fills[index].fill.bounds.width
+                samples.append("\(target),\(index),\(sample),\(width),\(coordinator.clock.position),\(coordinator.clock.seeking)")
+                if sample>1 { XCTAssertGreaterThanOrEqual(width,previous-1,"Arriving row must not jump backwards") }
+                XCTAssertLessThan(width,45,"Fill must begin at the target, not the old playback position")
+                for other in fills.indices where other != index {
+                    let otherWidth=fills[other].fill.presentation()?.bounds.width ?? fills[other].fill.bounds.width
+                    samples.append("\(target),\(other),\(sample),\(otherWidth),\(coordinator.clock.position),\(coordinator.clock.seeking)")
+                    // SwiftUI commits the new row state on its next display frame.
+                    if sample>1 { XCTAssertLessThanOrEqual(otherWidth,1,"Departing row must stay cleared after the state commit") }
+                }
+                previous=width
+            }
+            XCTAssertFalse(coordinator.clock.seeking)
+        }
+        let index=try XCTUnwrap(IOSTranscriptFrame.index(position:coordinator.clock.position,cues:coordinator.cues))
+        let before=fills[index].fill.presentation()?.bounds.width ?? fills[index].fill.bounds.width
+        coordinator.pause();try await Task.sleep(for:.milliseconds(30))
+        let frozen=fills[index].fill.bounds.width;XCTAssertGreaterThanOrEqual(frozen,before-1)
+        coordinator.play();try await Task.sleep(for:.milliseconds(50))
+        XCTAssertGreaterThanOrEqual(fills[index].fill.presentation()?.bounds.width ?? 0,frozen-1)
+        let attachment=XCTAttachment(string:samples.joined(separator:"\n"));attachment.name="Fix3-seek-layer-samples.csv";attachment.lifetime = .keepAlways;add(attachment)
+        print("Fix3 hosted rows: 5 seeks, 90 layer samples; pause before=\(before), frozen=\(frozen)")
+    }
+
+    func testFix3NativeFullscreenControlsAreWhiteAndBackdropReachesBothEdges() async throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let model=IOSAppModel(dataDirectory:root,cacheDirectory:root.appendingPathComponent("Cache"))
+        model.playback.freezeClockForPreview();model.playback.cues=layoutCues();model.playback.clock.position=1.5;model.playback.clock.duration=100
+        model.playback.item=ContentItem(id:"fix3-native",title:"Native controls",kind:.video,source:.local,addedAt:"",mediaKey:"")
+        let panel=IOSVideoPanel(coordinator:model.playback,fullscreen:true,chrome:IOSVideoControlsState(),exit:{},onBack:{},openSettings:{},transcriptState:IOSTranscriptFollowState(),showingTranscript:.constant(false)).modifier(IOSFullscreenBackground()).environmentObject(model)
+        let host=UIHostingController(rootView:panel),window=UIWindow(frame:CGRect(x:0,y:0,width:760,height:360))
+        host.additionalSafeAreaInsets=UIEdgeInsets(top:12,left:48,bottom:16,right:48)
+        window.rootViewController=host;window.makeKeyAndVisible();host.view.frame=window.bounds;host.view.layoutIfNeeded()
+        defer { window.isHidden=true;window.rootViewController=nil }
+        try await Task.sleep(for:.milliseconds(100))
+        func descendants(_ view:UIView)->[UIView] { [view]+view.subviews.flatMap { descendants($0) } }
+        let slider=try XCTUnwrap(descendants(host.view).first { $0 is UISlider } as? UISlider)
+        let tint=slider.tintColor.resolvedColor(with:host.traitCollection)
+        var red:CGFloat=0,green:CGFloat=0,blue:CGFloat=0,alpha:CGFloat=0
+        XCTAssertTrue(tint.getRed(&red,green:&green,blue:&blue,alpha:&alpha))
+        XCTAssertEqual(red,1,accuracy:0.01);XCTAssertEqual(green,1,accuracy:0.01);XCTAssertEqual(blue,1,accuracy:0.01)
+        // A white test surface makes a translucent black backing distinguishable
+        // from black letterboxing, including at forced horizontal safe-area edges.
+        let surface=try XCTUnwrap(descendants(host.view).first { $0.layer is AVPlayerLayer });surface.backgroundColor = .white
+        try await Task.sleep(for:.milliseconds(50))
+        let image=UIGraphicsImageRenderer(size:host.view.bounds.size).image { _ in host.view.drawHierarchy(in:host.view.bounds,afterScreenUpdates:true) }
+        let pixels=try rgba(image),scale=CGFloat(pixels.width)/host.view.bounds.width
+        let y=Int((host.view.bounds.height-host.view.safeAreaInsets.bottom-4)*scale)
+        var edgePixels=[[UInt8]]()
+        for x in [2,24,pixels.width/2,pixels.width-25,pixels.width-3] {
+            let o=(y*pixels.width+x)*4,pixel=Array(pixels.bytes[o..<o+3]);edgePixels.append(pixel)
+            for channel in pixel { XCTAssertGreaterThan(Int(channel),20);XCTAssertLessThan(Int(channel),120,"An uncovered white safe-area edge would be 255") }
+            XCTAssertEqual(Int(pixel[0]),Int(pixel[1]),accuracy:1);XCTAssertEqual(Int(pixel[1]),Int(pixel[2]),accuracy:1)
+        }
+        for pixel in edgePixels { XCTAssertEqual(Int(pixel[0]),Int(edgePixels[2][0]),accuracy:12,"Edges and center have the same translucent backing, including the existing shadow") }
+        let attachment=XCTAttachment(image:image);attachment.name="Fix3-native-fullscreen-white-surface";attachment.lifetime = .keepAlways;add(attachment)
+        print("Fix3 native slider tint=\(tint), bottom edge pixels=\(edgePixels), safeArea=\(host.view.safeAreaInsets)")
     }
 
 }

@@ -53,6 +53,7 @@ enum IOSSubtitleMode: String, CaseIterable {
     private(set) var lookup: PlayerLookupSession?
     private var audio: IOSAudioPlayback?
     private var lookupChanges: AnyCancellable?
+    private var contentErrorOverride: String?
     @Published var dictionaryVersion="未安装"
     @Published var statistics=LearningStatistics(daily:[:])
     let review=ReviewSessionState()
@@ -108,10 +109,12 @@ enum IOSSubtitleMode: String, CaseIterable {
         do { try refreshKeyStatus() } catch { errorMessage=error.localizedDescription }
         if !endpoint.isEmpty { await refresh() }
     }
-    func snapshot() {
+    func snapshot(contentError: String?=nil) {
         guard let repository else { return }
+        if let contentError { contentErrorOverride=contentError }
+        else if repository.errorMessage == nil { contentErrorOverride=nil }
         cacheBytes=mediaCache?.usage ?? 0
-        items=repository.items;stale=repository.stale;fetchedAt=repository.fetchedAt;contentMessage=repository.errorMessage
+        items=repository.items;stale=repository.stale;fetchedAt=repository.fetchedAt;contentMessage=contentErrorOverride ?? repository.errorMessage
         do {
             refreshVocabulary()
             statistics=LearningStatistics(daily:try repository.store.dailySeconds())
@@ -169,9 +172,17 @@ enum IOSSubtitleMode: String, CaseIterable {
     func refresh() async {
         guard !loading,let repository else { return }
         loading=true;defer { loading=false }
+        var failureMessage: String?
         do { try await repository.refresh(loadSecrets:{ try self.keychain.load() },onChange:{ self.snapshot() }) }
-        catch { contentMessage=error.localizedDescription }
-        snapshot()
+        catch { failureMessage=contentErrorMessage(error) }
+        snapshot(contentError:failureMessage)
+    }
+    private func contentErrorMessage(_ error: Error) -> String {
+        let message=error.localizedDescription
+        if (error as NSError).domain == NSURLErrorDomain || message.contains("NSURLErrorDomain") {
+            return "网络连接失败，请检查网络后重试。"
+        }
+        return message
     }
     func refreshKeyStatus() throws {
         let secrets=try keychain.load();savedAccess = !secrets.accessKeyID.isEmpty;savedSecret = !secrets.secretAccessKey.isEmpty;savedAI = !secrets.deepSeekKey.isEmpty
@@ -259,6 +270,8 @@ enum IOSSubtitleMode: String, CaseIterable {
         preference("player.subtitle.mode",value:playerSubtitleMode.rawValue)
     }
     func loadPlayer(_ item: ContentItem,force: Bool=false) async {
+        // A cached/disappearing page must not reload its item after a newer selection.
+        guard selectedContentID == nil || selectedContentID == item.id else { return }
         guard let repository,let mediaCache else { return }
         if playback.item?.id != item.id || force { lookup?.close(allowResume:false) }
         await playback.load(item,store:repository.store,rate:Float(speed),force:force,onSave:{ [weak self,weak repository] in
