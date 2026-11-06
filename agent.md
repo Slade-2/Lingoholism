@@ -580,3 +580,11 @@
 - 修正开发中发现的两处根因：网络 await 后用旧本地快照会覆盖期间编辑，改为合并前重新读取；Mac 读取 R2 媒体时长产生的元数据行会冒充较新的学习进度，改为元数据行不参与同步、时长更新不刷新播放进度时间戳。
 - 定向合成测试最终 `R2SyncTests` 5/5（含污染快照拒绝回传）、迁移 2/2、schema/无密钥、iOS 旧迁移、GET 签名各 1/1；Mac Debug arm64 与 iOS Simulator Debug 均 clean build 成功。首次测试夹具把记录时间设在运行时间之后造成删除失败，冲突审计断言转义错误，另有一个测试漏 `try`；修正后通过。早期探索性 LingoCoreTests 运行有旧 schema 断言 7 处失败，已更新并定向重测；完整套件按本轮边界未重跑。
 - 未使用真实桶、真实同步数据或真机，真实 R2 权限/联调与 GUI 留后续测试。凭据只存 Keychain 且不入载荷或日志；现有组合 Keychain 读取会读取含 R2 与 DeepSeek 凭据的记录以签 SigV4，字面“同步过程不得读取凭据”未达成，已在 `Docs/I4-Delivery.md` 明列。QA 日志/构建在 Git 忽略的 `build/QA/`；不碰 `/Applications`。
+
+## 2026-11-05 · I4 测试轮
+
+- 按授权把开发轮 17 个文件单次提交为 `d932ebd`（`I4 R2 file sync`），未推送/合并/建 PR；build/QA 日志与产物未提交。
+- `swift test` 145/145（LingoCoreTests 101、MacLookupTests 44），定向 R2SyncTests 5/5；旧 schema 7 个断言逐项通过。Mac Debug arm64、iOS generic Debug clean build 成功，iOS hosted/UI test targets `build-for-testing` 成功。iOS tests 未实际运行：本机无 Simulator runtime/device，指定 UDID 测试停在结果包写入前，未开始测试。
+- 真实 R2 只读基线/复查：根清单两次相同（audio/、sync/、video/ 三个空前缀，library.backup.json、library.json 两个 JSON 对象），无 sync/mac.json，其他对象未变。分支 App 首页显示 Keychain `-25291`；CUA 无法点击设置按钮；没有真实同步/快照，未记录为通过。R2Sync 日志类别无记录。
+- 重要偏差：先启动分支 App 后才发现 AppModel.reload 默认打开 live `Application Support/com.slade2.Lingoholism.v1/user.sqlite`，UserStore 会自动迁移；未预先复制，无法确认 live 库启动前 schema，不能排除自动迁移已触及 live 库。之后停止直接访问/迁移并关闭 App，未回滚。真实数据迁移行数核对未完成。详情与用户终验清单见 `Docs/I4-Test-Report.md`。
+- 未修改功能代码；播放器/字幕源文件不在提交改动范围。保留编译期既有 Combine/AppIntents 提示和 MacLookupTests Contacts/CoreData 4097 诊断，无测试失败。
