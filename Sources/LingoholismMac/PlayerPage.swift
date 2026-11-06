@@ -210,7 +210,7 @@ private struct TranscriptCueBackground: View {
         let cue=frame.index == index ? frame.cue : nil
         let fraction=cue.map { PlayerSubtitleFrame.progress(position:clock.position,cue:$0) } ?? 0
         let remaining=cue.map { max(0,Double($0.endMs)/1000-clock.position)/Double(max(rate,0.01)) } ?? 0
-        TranscriptProgressFill(fraction:fraction,remaining:remaining,playing:clock.playing && !clock.buffering && !clock.seeking && cue != nil,resetRevision:clock.seekRevision)
+        TranscriptProgressFill(fraction:fraction,remaining:remaining,playing:clock.playing && !clock.buffering && !clock.seeking && cue != nil,active:cue != nil,resetRevision:clock.seekRevision)
     }
 }
 enum TranscriptFollowMotion {

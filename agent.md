@@ -596,3 +596,10 @@
 - 填充改为 seek 期间暂停，revision 变化时以目标进度重置；常规时从 presentation layer 读取显示宽度并取目标进度与显示进度的较大值。保留仅尺寸变化时重绘。
 - 验证：`swift test` 145/145；Mac Debug `clean build` 成功，产物位于 `build/QA/MacTranscriptFix/DerivedData/Build/Products/Debug/Lingoholism.app`。测试只覆盖现有自动化/合成场景，未在真实媒体内容的实际 App GUI 中验收；未运行 12 种跟随定位与 seek 专项。测试日志包含 Contacts/CoreData `4097` 诊断但无测试失败；构建未出现 `-25291`。构建有现存 Combine/Keychain deprecation 与已签名 XPC 未 strip 警告，未处理范围外内容。
 - 一次初始全量测试因旧测试引用 helper / configure 旧签名而编译失败；按现有引用保留兼容入口后全量通过。未改测试文件、构建脚本或签名内容。
+
+## 2026-11-06 · Mac 逐句填充条播完清空修复
+
+- 从已交付且干净的 `codex/mac-transcript-fix` / `e04bc605` 继续，未新建分支；跟随逻辑及 `PlayerSubtitleFrame.progress` / `TranscriptSubtitleFrame` 未改。
+- `TranscriptProgressFill` 与 `TranscriptFillView.configure` 增加并存储 `active`，调用处传当前行状态。reset 条件同步 iOS，reset 时 inactive 行填充归零；动画也仅对 active 行运行。删除三参数自造 revision 重载，保留 seek playing 门及真实 `seekRevision`。
+- `PlayerFix4Tests` 更新为显式传 `active/resetRevision`，新增合成回归：时间轴在句间隙保留上一句满格、下一句开始后清空，seek revision 变化后由目标宽度重新填满。
+- 验证：`swift test` 146/146（Mac 45、Core 101）；Mac Debug `clean build` 成功，QA DerivedData 产物在 `build/QA/MacTranscriptFix-ActiveFill/DerivedData/Build/Products/Debug/Lingoholism.app`。两条验收均由合成时间轴/View 测试验证，未使用真实媒体或实际 App 播放。测试日志有 Contacts/CoreData `4097` 诊断但无失败；构建有已签名 XPC 未 strip 警告；未出现 Keychain `-25291`，未改签名或构建脚本。

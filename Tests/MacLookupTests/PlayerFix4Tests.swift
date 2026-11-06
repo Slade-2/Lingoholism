@@ -25,7 +25,7 @@ import LingoCore
     }
     func testFillAnimationStopsOnPauseAndRestartsFromSeekOrNextCue() throws {
         let view=TranscriptFillView(frame:NSRect(x:0,y:0,width:200,height:80))
-        view.configure(fraction:0.25,remaining:0.45,playing:true)
+        view.configure(fraction:0.25,remaining:0.45,playing:true,active:true,resetRevision:0)
         let animation=try XCTUnwrap(view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)
         XCTAssertEqual(animation.fromValue as? Double,50)
         XCTAssertEqual(animation.toValue as? Double,200)
@@ -35,15 +35,36 @@ import LingoCore
         XCTAssertEqual(controlPoint,[0,0])
         animation.timingFunction?.getControlPoint(at:2,values:&controlPoint)
         XCTAssertEqual(controlPoint,[1,1])
-        view.configure(fraction:0.4,remaining:0.36,playing:false)
+        view.configure(fraction:0.4,remaining:0.36,playing:false,active:true,resetRevision:0)
         XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,80)
-        view.configure(fraction:0.1,remaining:0.27,playing:true) // seek + 2x remaining media time
+        view.configure(fraction:0.1,remaining:0.27,playing:true,active:true,resetRevision:1) // seek + 2x remaining media time
         XCTAssertEqual((view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)?.fromValue as? Double,20)
         XCTAssertEqual(view.fill.animation(forKey:"cue-progress")?.duration,0.27)
-        view.configure(fraction:0,remaining:0.6,playing:true)
-        XCTAssertEqual((view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)?.fromValue as? Double,0)
-        view.configure(fraction:1,remaining:0,playing:false)
+        view.configure(fraction:0,remaining:0,playing:false,active:false,resetRevision:1)
+        XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,0)
+        view.configure(fraction:1,remaining:0,playing:false,active:true,resetRevision:1)
         XCTAssertNil(view.fill.animation(forKey:"cue-progress"));XCTAssertEqual(view.fill.bounds.width,200)
+    }
+    func testFinishedCueFillClearsAfterGapAndSeekRevisionRestartsFromTarget() throws {
+        let view=TranscriptFillView(frame:NSRect(x:0,y:0,width:200,height:48))
+        let cues=SubtitleTimeline.merge(english:SRTParser.parse("1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo"),chinese:[])
+        func update(_ position:Double,playing:Bool,revision:Int) {
+            let frame=TranscriptSubtitleFrame(position:position,cues:cues)
+            let cue=frame.index == 0 ? frame.cue : nil
+            let fraction=cue.map { PlayerSubtitleFrame.progress(position:position,cue:$0) } ?? 0
+            let remaining=cue.map { max(0,Double($0.endMs)/1000-position) } ?? 0
+            view.configure(fraction:fraction,remaining:remaining,playing:playing && cue != nil,active:cue != nil,resetRevision:revision)
+        }
+        update(1.9,playing:true,revision:0)
+        update(2.5,playing:true,revision:0)
+        XCTAssertEqual(view.fill.bounds.width,200) // The retained row stays full during the inter-cue gap.
+        update(3.0,playing:true,revision:0)
+        XCTAssertEqual(view.fill.bounds.width,0) // The previous row clears when the next cue starts.
+        update(1.05,playing:false,revision:1)
+        XCTAssertEqual(view.fill.bounds.width,10) // Seek resets to the target fraction, not the prior display width.
+        update(1.05,playing:true,revision:1)
+        XCTAssertEqual((view.fill.animation(forKey:"cue-progress") as? CABasicAnimation)?.fromValue as? Double,10)
+        XCTAssertEqual(try XCTUnwrap(view.fill.animation(forKey:"cue-progress") as? CABasicAnimation).duration,0.95,accuracy:0.000001)
     }
     func test669AlignedPairsStayTogetherAtEveryBoundaryWithStaleCueIndex() throws {
         let cues=timeline(669),player=PlaybackCoordinator()
@@ -133,8 +154,8 @@ import LingoCore
         }
         XCTAssertGreaterThan(samples,700)
         let fill=TranscriptFillView(frame:NSRect(x:0,y:0,width:200,height:48))
-        fill.configure(fraction:0.75,remaining:0,playing:false);XCTAssertNil(fill.fill.animation(forKey:"cue-progress"));XCTAssertEqual(fill.fill.bounds.width,150)
-        fill.configure(fraction:0.25,remaining:0,playing:false) // seek recomputes from the new media position
+        fill.configure(fraction:0.75,remaining:0,playing:false,active:true,resetRevision:0);XCTAssertNil(fill.fill.animation(forKey:"cue-progress"));XCTAssertEqual(fill.fill.bounds.width,150)
+        fill.configure(fraction:0.25,remaining:0,playing:false,active:true,resetRevision:1) // seek recomputes from the new media position
         XCTAssertNil(fill.fill.animation(forKey:"cue-progress"));XCTAssertEqual(fill.fill.bounds.width,50)
         print("Mac transcript fill: \(samples) samples at 10ms across 0.6/2.0/1.2s cues and 0.5/3.0s gaps; pause and seek widths verified")
     }

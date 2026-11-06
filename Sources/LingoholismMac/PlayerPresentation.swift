@@ -23,15 +23,17 @@ struct TranscriptProgressFill: NSViewRepresentable {
     let fraction: Double
     let remaining: Double
     let playing: Bool
+    let active: Bool
     let resetRevision: Int
     func makeNSView(context: Context) -> TranscriptFillView { TranscriptFillView() }
     func updateNSView(_ view: TranscriptFillView,context: Context) {
-        view.configure(fraction:fraction,remaining:remaining,playing:playing,resetRevision:resetRevision)
+        view.configure(fraction:fraction,remaining:remaining,playing:playing,active:active,resetRevision:resetRevision)
     }
 }
 final class TranscriptFillView: NSView {
     let fill=CALayer()
     private var fraction=0.0,remaining=0.0,playing=false
+    private var active=false
     private var configured=false,resetRevision=0
     private var frozenFraction=0.0,animationStart=0.0,animationDuration=0.0
     private var drawnSize=NSSize.zero
@@ -44,18 +46,14 @@ final class TranscriptFillView: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    func configure(fraction: Double,remaining: Double,playing: Bool) {
-        let revision=configured && fraction<self.fraction ? resetRevision+1 : resetRevision
-        configure(fraction:fraction,remaining:remaining,playing:playing,resetRevision:revision)
-    }
-    func configure(fraction: Double,remaining: Double,playing: Bool,resetRevision: Int) {
-        let reset = !configured || self.resetRevision != resetRevision
+    func configure(fraction: Double,remaining: Double,playing: Bool,active: Bool,resetRevision: Int) {
+        let reset = !configured || self.resetRevision != resetRevision || self.active != active
         let changed = self.fraction != fraction || self.remaining != remaining || self.playing != playing
         let visual=visibleFraction()
-        self.fraction=fraction;self.remaining=remaining;self.playing=playing;self.resetRevision=resetRevision;configured=true
+        self.fraction=fraction;self.remaining=remaining;self.playing=playing;self.active=active;self.resetRevision=resetRevision;configured=true
         guard reset || changed else { return }
         let target=min(1,max(0,fraction))
-        frozenFraction=reset ? target : max(target,visual)
+        frozenFraction=reset ? (active ? target : 0) : max(target,visual)
         drawProgress()
     }
     override func layout() {
@@ -73,7 +71,7 @@ final class TranscriptFillView: NSView {
         fill.removeAllAnimations()
         // Continue from the displayed width between clock ticks. A seek revision
         // explicitly discards that continuity for both arriving and departing rows.
-        animationDuration=playing && fraction<1 ? max(0,remaining)*(1-frozenFraction)/(1-fraction) : 0
+        animationDuration=playing && active && fraction<1 ? max(0,remaining)*(1-frozenFraction)/(1-fraction) : 0
         animationStart=CACurrentMediaTime()
         let start=bounds.width*frozenFraction
         CATransaction.begin();CATransaction.setDisableActions(true)
