@@ -61,11 +61,17 @@ enum IOSSubtitleMode: String, CaseIterable {
     @Published var vocabularyError: String?
     @Published var words=0
     @Published var due=0
+    @Published var syncStatus="尚未同步"
+    @Published var syncNotice: String?
+    @Published var syncing=false
+    private let syncLog=Logger(subsystem:"com.slade2.lingoholism.ios.v1",category:"R2Sync")
+    private var syncConnectivity: SyncConnectivityMonitor?
     @Published var selectedContentID: String?
     private(set) var repository: ContentRepository?
     private(set) var dictionary: DictionaryWorker?
     private let keychain=KeychainStore(service:"com.slade2.lingoholism.ios.v1")
     private var started=false
+    private(set) var startupComplete=false
     private var preferencesLoaded=false
     private let preferenceLog=Logger(subsystem:"com.slade2.lingoholism.ios.v1",category:"PlaybackPreferences")
     var recent: ContentItem? { ContentCatalog.recent(items) }
@@ -108,6 +114,26 @@ enum IOSSubtitleMode: String, CaseIterable {
         guard !started else { return };started=true
         do { try refreshKeyStatus() } catch { errorMessage=error.localizedDescription }
         if !endpoint.isEmpty { await refresh() }
+        await syncNow()
+        syncConnectivity=SyncConnectivityMonitor { [weak self] in Task { await self?.syncNow() } }
+        startupComplete=true
+    }
+    func syncNow() async {
+        guard !syncing,let store=repository?.store,!endpoint.isEmpty else { return }
+        syncing=true;syncStatus="正在同步学习数据…"
+        defer { syncing=false }
+        do {
+            let secrets=try keychain.load()
+            let transport=R2SyncTransport(configuration:R2Configuration(endpoint:endpoint,bucket:bucket),accessKeyID:secrets.accessKeyID,secretAccessKey:secrets.secretAccessKey)
+            try await R2SyncEngine(store:store,transport:transport,device:"ios").synchronize()
+            snapshot();syncStatus="学习数据同步成功";syncNotice=syncStatus
+            syncLog.info("sync succeeded")
+        } catch {
+            syncStatus="学习数据同步失败：\(error.localizedDescription)";syncNotice=syncStatus
+            syncLog.error("sync failed: \(error.localizedDescription,privacy:.public)")
+        }
+        let notice=syncNotice
+        Task { try? await Task.sleep(nanoseconds:4_000_000_000);if syncNotice == notice { syncNotice=nil } }
     }
     func snapshot(contentError: String?=nil) {
         guard let repository else { return }

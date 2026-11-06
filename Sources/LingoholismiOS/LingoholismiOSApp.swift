@@ -27,7 +27,7 @@ import SwiftUI
                 .environment(\.lingoTheme,.light)
                 .preferredColorScheme(.light)
                 .task { if Self.uiTestRoot == nil && NSClassFromString("XCTestCase") == nil { await model.start() } }
-                .onChange(of:scenePhase) { _,phase in if phase == .background { model.background() } else if phase == .inactive { model.playback.flush() } else if phase == .active { model.snapshot() } }
+                .onChange(of:scenePhase) { _,phase in if phase == .background { model.background() } else if phase == .inactive { model.playback.flush() } else if phase == .active { model.snapshot();if model.startupComplete { Task { await model.syncNow() } } } }
         }
     }
 }

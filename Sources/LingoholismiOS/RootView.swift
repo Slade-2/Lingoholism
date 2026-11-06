@@ -38,6 +38,8 @@ struct IOSRootView: View {
             if new == .learn && old != .learn { playerOrigin=old }
             if old == .learn && new != .learn { model.leavePlayer() }
         }
+            .overlay(alignment:.top) { if model.syncing { HStack { ProgressView().controlSize(.small).tint(theme.brandText);Text("正在同步学习数据…") }.font(.footnote).foregroundStyle(theme.textSecondary).padding(LingoSpacing.elementGap).background(theme.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card)).allowsHitTesting(false) } }
+            .overlay(alignment:.bottom) { if let notice=model.syncNotice { Text(notice).font(.footnote).foregroundStyle(theme.textPrimary).padding(LingoSpacing.elementGap).background(theme.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card)).padding(.bottom,LingoSpacing.pageHorizontal).allowsHitTesting(false) } }
             .onReceive(Timer.publish(every:30,on:.main,in:.common).autoconnect()) { _ in model.refreshVocabulary() }
             .tint(theme.brandText)
             .toolbarBackground(theme.surface,for:.tabBar)

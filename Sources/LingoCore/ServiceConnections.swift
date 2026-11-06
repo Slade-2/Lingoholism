@@ -87,6 +87,14 @@ public enum R2Signer {
     private static func sha(_ text: String) -> String { SHA256.hash(data:Data(text.utf8)).map { String(format:"%02x",$0) }.joined() }
     private static func hmac(_ key: Data,_ text: String) -> Data { Data(HMAC<SHA256>.authenticationCode(for:Data(text.utf8),using:SymmetricKey(data:key))) }
     public static func signedGET(configuration: R2Configuration, secrets: ServiceSecrets, key: String, date: Date = Date(), expires: Int = 900) throws -> URL {
+        try signedURL(configuration:configuration,secrets:secrets,key:key,method:"GET",date:date,expires:expires)
+    }
+    /// The only write signer in the app is restricted to the sync/ prefix.
+    public static func signedSyncPUT(configuration: R2Configuration, secrets: ServiceSecrets, key: String, date: Date = Date()) throws -> URL {
+        guard key.hasPrefix("sync/"),key.count>5,!key.contains("..") else { throw LingoError.message("同步写入路径必须位于 sync/。") }
+        return try signedURL(configuration:configuration,secrets:secrets,key:key,method:"PUT",date:date,expires:900)
+    }
+    private static func signedURL(configuration: R2Configuration, secrets: ServiceSecrets, key: String, method: String, date: Date, expires: Int) throws -> URL {
         let endpoint=try configuration.validatedEndpoint()
         guard !secrets.accessKeyID.isEmpty,!secrets.secretAccessKey.isEmpty else { throw LingoError.message("请先在 Keychain 保存 R2 Access Key ID 和 Secret Access Key。") }
         guard (1...604800).contains(expires),!key.isEmpty else { throw LingoError.message("签名参数无效。") }
@@ -97,7 +105,7 @@ public enum R2Signer {
         let path="/" + ([configuration.bucket]+key.components(separatedBy:"/")).map(encode).joined(separator:"/")
         let params=["X-Amz-Algorithm":"AWS4-HMAC-SHA256","X-Amz-Credential":"\(secrets.accessKeyID)/\(scope)","X-Amz-Date":timestamp,"X-Amz-Expires":String(expires),"X-Amz-SignedHeaders":"host"]
         let query=params.map { (encode($0.key),encode($0.value)) }.sorted { $0.0 < $1.0 }.map { "\($0.0)=\($0.1)" }.joined(separator:"&")
-        let canonical="GET\n\(path)\n\(query)\nhost:\(host)\n\nhost\nUNSIGNED-PAYLOAD"
+        let canonical="\(method)\n\(path)\n\(query)\nhost:\(host)\n\nhost\nUNSIGNED-PAYLOAD"
         let stringToSign="AWS4-HMAC-SHA256\n\(timestamp)\n\(scope)\n\(sha(canonical))"
         let signing=hmac(hmac(hmac(hmac(Data(("AWS4"+secrets.secretAccessKey).utf8),day),"auto"),"s3"),"aws4_request")
         let signature=hmac(signing,stringToSign).map { String(format:"%02x",$0) }.joined()

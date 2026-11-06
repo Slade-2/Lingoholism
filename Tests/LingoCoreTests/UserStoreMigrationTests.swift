@@ -40,10 +40,10 @@ final class UserStoreMigrationTests: XCTestCase {
         for table in tables where table != "notes" { before[table]=try db.rows("SELECT * FROM \(table) ORDER BY id") }
         let schema=try db.rows("SELECT name,sql FROM sqlite_master WHERE tbl_name != 'notes' ORDER BY name")
         _=try UserStore(url:url)
-        XCTAssertEqual(try db.rows("PRAGMA user_version").first?["user_version"],"5")
-        XCTAssertEqual(try db.rows("SELECT name FROM sqlite_master WHERE type='table'").count,8)
+        XCTAssertEqual(try db.rows("PRAGMA user_version").first?["user_version"],"6")
+        XCTAssertEqual(try db.rows("SELECT name FROM sqlite_master WHERE type='table'").count,10)
         XCTAssertTrue(try db.rows("SELECT name FROM sqlite_master WHERE name IN ('notes','notes_media')").isEmpty)
-        XCTAssertEqual(try db.rows("SELECT name,sql FROM sqlite_master ORDER BY name"),schema)
+        XCTAssertEqual(try db.rows("SELECT name,sql FROM sqlite_master WHERE name NOT LIKE '%sync_%' ORDER BY name"),schema)
         for (table,rows) in before { XCTAssertEqual(try db.rows("SELECT * FROM \(table) ORDER BY id"),rows,table) }
         XCTAssertThrowsError(try db.rows("SELECT * FROM notes"))
         XCTAssertEqual(try db.rows("SELECT hex(bookmark) AS media,hex(folder_bookmark) AS folder FROM local_media"),blobs)
@@ -56,9 +56,9 @@ final class UserStoreMigrationTests: XCTestCase {
         let url=try path()
         _=try UserStore(url:url);_=try UserStore(url:url)
         let db=try SQLiteDatabase(url:url)
-        XCTAssertEqual(Set(try db.rows("SELECT name FROM sqlite_master WHERE type='table'").compactMap { $0["name"] }),Set(["local_folders","local_media","playback_progress","playback_daily","vocabulary","review_events","ai_cache","settings"]))
+        XCTAssertEqual(Set(try db.rows("SELECT name FROM sqlite_master WHERE type='table'").compactMap { $0["name"] }),Set(["local_folders","local_media","playback_progress","playback_daily","vocabulary","review_events","ai_cache","settings","sync_tombstones","sync_conflicts"]))
         XCTAssertEqual(try db.rows("PRAGMA integrity_check").first?["integrity_check"],"ok")
-        XCTAssertEqual(try db.rows("PRAGMA user_version").first?["user_version"],"5")
+        XCTAssertEqual(try db.rows("PRAGMA user_version").first?["user_version"],"6")
     }
     private static let schema4 = [
             "CREATE TABLE IF NOT EXISTS local_folders (id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=36), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, path_hash TEXT NOT NULL UNIQUE, bookmark BLOB NOT NULL)",

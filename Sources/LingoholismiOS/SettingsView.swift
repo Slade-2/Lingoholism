@@ -38,6 +38,12 @@ struct IOSSettingsView: View {
                 note(model.savedR2 ? "密钥已存入 iOS Keychain；与 Mac 独立。Endpoint 不含路径或桶名。" : "在 iPhone 重新录入凭据；资料库与媒体始终只读。")
             }.listRowInsets(EdgeInsets(top:0,leading:LingoSpacing.pageHorizontal,bottom:0,trailing:LingoSpacing.pageHorizontal))
             Section {
+                title("学习数据同步")
+                Button("立即同步") { Task { await model.syncNow() } }.buttonStyle(LingoRowButtonStyle()).disabled(model.syncing)
+                if model.syncing { ProgressView().tint(theme.brandText).frame(minHeight:LingoControl.minimumHitArea) }
+                note(model.syncStatus)
+            }.listRowInsets(EdgeInsets(top:0,leading:LingoSpacing.pageHorizontal,bottom:0,trailing:LingoSpacing.pageHorizontal))
+            Section {
                 title("DeepSeek")
                 SecureField(model.savedAI ? "API Key · 留空保留" : "DeepSeek API Key",text:$aiKey).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive().frame(minHeight:LingoControl.minimumHitArea)
                 LabeledContent("模型",value:DeepSeekConnection.model).frame(minHeight:LingoControl.minimumHitArea)

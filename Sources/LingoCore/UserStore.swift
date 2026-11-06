@@ -1,7 +1,7 @@
 import Foundation
 
 public final class UserStore {
-    private let database: SQLiteDatabase
+    let database: SQLiteDatabase
     public init(url: URL) throws {
         database = try SQLiteDatabase(url: url)
         try database.transaction {
@@ -11,7 +11,7 @@ public final class UserStore {
                 try database.execute("ALTER TABLE local_media ADD COLUMN managed_filename TEXT")
             }
             try database.execute("DROP TABLE IF EXISTS notes")
-            try database.execute("PRAGMA user_version = 5")
+            try database.execute("PRAGMA user_version = 6")
         }
     }
     public func setting(_ key: String) throws -> String? {
@@ -68,7 +68,7 @@ public final class UserStore {
     public func setDuration(mediaID: String,milliseconds: Int) throws {
         guard milliseconds>0 else { return }
         let now=ISO8601DateFormatter().string(from:Date())
-        try database.execute("INSERT INTO playback_progress (id,created_at,updated_at,media_id,duration_ms) VALUES (?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET duration_ms=excluded.duration_ms,updated_at=excluded.updated_at",[UUID().uuidString,now,now,mediaID,String(milliseconds)])
+        try database.execute("INSERT INTO playback_progress (id,created_at,updated_at,media_id,duration_ms) VALUES (?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET duration_ms=excluded.duration_ms",[UUID().uuidString,now,now,mediaID,String(milliseconds)])
     }
     public func decorate(_ items: [ContentItem],now: Date = Date(),calendar: Calendar = .current) throws -> [ContentItem] {
         let progress=try database.rows("SELECT * FROM playback_progress")
@@ -89,7 +89,8 @@ public final class UserStore {
         let stamp=ISO8601DateFormatter().string(from:now)
         let formatter=DateFormatter();formatter.locale=Locale(identifier:"en_US_POSIX");formatter.dateFormat="yyyy-MM-dd"
         try database.transaction {
-            try database.execute("INSERT INTO playback_progress (id,created_at,updated_at,media_id,position_ms,duration_ms,completed,last_played_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET position_ms=excluded.position_ms,duration_ms=excluded.duration_ms,completed=excluded.completed,last_played_at=excluded.last_played_at,updated_at=excluded.updated_at",[UUID().uuidString,stamp,stamp,mediaID,String(max(0,positionMs)),durationMs>0 ? String(durationMs) : nil,completed ? "1" : "0",stamp])
+            let previous=try database.rows("SELECT updated_at FROM playback_progress WHERE media_id=?",[mediaID]).first?["updated_at"]
+            try database.execute("INSERT INTO playback_progress (id,created_at,updated_at,media_id,position_ms,duration_ms,completed,last_played_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET position_ms=excluded.position_ms,duration_ms=excluded.duration_ms,completed=excluded.completed,last_played_at=excluded.last_played_at,updated_at=excluded.updated_at",[UUID().uuidString,stamp,SyncStamp.after(previous,now:now),mediaID,String(max(0,positionMs)),durationMs>0 ? String(durationMs) : nil,completed ? "1" : "0",stamp])
             // Split wall-clock listening across midnight rather than assigning it all to the last day.
             var cursor=now.addingTimeInterval(-max(0,seconds))
             while cursor<now {
@@ -113,17 +114,28 @@ public final class UserStore {
     public func saveVocabulary(_ entry: VocabularyEntry) throws {
         guard !entry.lemma.isEmpty else { throw LingoError.message("请先选择一个英文单词。") }
         let now=ISO8601DateFormatter().string(from:Date())
-        try database.execute("INSERT INTO vocabulary (id,created_at,updated_at,lemma,display_form,phonetic,part_of_speech,meaning_zh,definition_en,ai_explanation,sentence_en,sentence_zh,source_media_id,source_cue_id,sentence_start_ms,sentence_end_ms,due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lemma) DO NOTHING",[UUID().uuidString,now,now,entry.lemma,entry.displayForm,entry.phonetic,entry.partOfSpeech,entry.chinese,entry.english,entry.explanation,entry.sentenceEN,entry.sentenceZH,entry.mediaID,entry.cueID,entry.startMs.map(String.init),entry.endMs.map(String.init),now])
+        try database.transaction {
+            let tombstone=try database.rows("SELECT updated_at FROM sync_tombstones WHERE lemma=?",[entry.lemma.lowercased()]).first?["updated_at"]
+            try database.execute("INSERT INTO vocabulary (id,created_at,updated_at,lemma,display_form,phonetic,part_of_speech,meaning_zh,definition_en,ai_explanation,sentence_en,sentence_zh,source_media_id,source_cue_id,sentence_start_ms,sentence_end_ms,due_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lemma) DO NOTHING",[UUID().uuidString,now,SyncStamp.after(tombstone),entry.lemma,entry.displayForm,entry.phonetic,entry.partOfSpeech,entry.chinese,entry.english,entry.explanation,entry.sentenceEN,entry.sentenceZH,entry.mediaID,entry.cueID,entry.startMs.map(String.init),entry.endMs.map(String.init),now])
+            try database.execute("DELETE FROM sync_tombstones WHERE lemma=?",[entry.lemma.lowercased()])
+        }
     }
     public func vocabularyRecords() throws -> [VocabularyRecord] {
         try database.rows("SELECT * FROM vocabulary ORDER BY created_at DESC,id").map(VocabularyRecord.init)
     }
     public func setStarred(id: String,value: Bool) throws {
-        try database.execute("UPDATE vocabulary SET starred=?,updated_at=? WHERE id=?",[value ? "1" : "0",ISO8601DateFormatter().string(from:Date()),id])
+        let previous=try database.rows("SELECT updated_at FROM vocabulary WHERE id=?",[id]).first?["updated_at"]
+        try database.execute("UPDATE vocabulary SET starred=?,updated_at=? WHERE id=?",[value ? "1" : "0",SyncStamp.after(previous),id])
     }
     public func deleteVocabulary(id: String) throws {
         // Review history remains for truthful daily summaries, even after deleting a word.
-        try database.execute("DELETE FROM vocabulary WHERE id=?",[id])
+        try database.transaction {
+            if let row=try database.rows("SELECT lemma,updated_at FROM vocabulary WHERE id=?",[id]).first,let lemma=row["lemma"] {
+                let stamp=SyncStamp.after(row["updated_at"])
+                try database.execute("INSERT INTO sync_tombstones (lemma,updated_at) VALUES (?,?) ON CONFLICT(lemma) DO UPDATE SET updated_at=excluded.updated_at",[lemma.lowercased(),stamp])
+            }
+            try database.execute("DELETE FROM vocabulary WHERE id=?",[id])
+        }
     }
     @discardableResult public func gradeVocabulary(id: String,rating: ReviewRating,now: Date = Date()) throws -> VocabularyRecord {
         var updated: VocabularyRecord?
@@ -133,7 +145,7 @@ public final class UserStore {
             guard word.dueAt<=now else { throw LingoError.message("此词条尚未到期，请刷新复习队列。") }
             let state=SRSScheduler().nextState(word.review,rating:rating),formatter=ISO8601DateFormatter()
             let stamp=formatter.string(from:now),due=formatter.string(from:now.addingTimeInterval(state.interval))
-            try database.execute("UPDATE vocabulary SET updated_at=?,review_state=?,due_at=?,interval_seconds=?,ease=?,repetitions=?,lapses=?,last_reviewed_at=? WHERE id=?",[stamp,rating == .again ? "relearning" : "review",due,String(state.interval),String(state.ease),String(state.repetitions),String(state.lapses),stamp,id])
+            try database.execute("UPDATE vocabulary SET updated_at=?,review_state=?,due_at=?,interval_seconds=?,ease=?,repetitions=?,lapses=?,last_reviewed_at=? WHERE id=?",[SyncStamp.after(row["updated_at"],now:now),rating == .again ? "relearning" : "review",due,String(state.interval),String(state.ease),String(state.repetitions),String(state.lapses),stamp,id])
             try database.execute("INSERT INTO review_events (id,created_at,updated_at,vocabulary_id,rating,previous_due_at,next_due_at,interval_seconds) VALUES (?,?,?,?,?,?,?,?)",[UUID().uuidString,stamp,stamp,id,rating.rawValue,row["due_at"],due,String(state.interval)])
             updated=try database.rows("SELECT * FROM vocabulary WHERE id=?",[id]).first.map(VocabularyRecord.init)
         }
@@ -156,6 +168,8 @@ public final class UserStore {
         "CREATE TABLE IF NOT EXISTS review_events (\(identity), vocabulary_id TEXT NOT NULL, rating TEXT NOT NULL, previous_due_at TEXT NOT NULL, next_due_at TEXT NOT NULL, interval_seconds REAL NOT NULL)",
         "CREATE TABLE IF NOT EXISTS ai_cache (\(identity), context_hash TEXT NOT NULL UNIQUE, lemma TEXT NOT NULL, sentence TEXT NOT NULL, explanation TEXT NOT NULL, model TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS settings (\(identity), key TEXT NOT NULL UNIQUE, value TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS sync_tombstones (lemma TEXT PRIMARY KEY COLLATE NOCASE, updated_at TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS sync_conflicts (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL, kind TEXT NOT NULL, record_key TEXT NOT NULL, losing_snapshot TEXT NOT NULL, winning_snapshot TEXT NOT NULL)",
         "CREATE INDEX IF NOT EXISTS vocabulary_due ON vocabulary(due_at)"
     ]
 }

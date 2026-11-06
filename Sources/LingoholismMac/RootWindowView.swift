@@ -7,6 +7,7 @@ struct RootWindowView: View {
     @State private var search=false
     @State private var hoveredRoute: Route?
     @State private var keyboardFocusVisible=false
+    @State private var startupFinished=false
     @FocusState private var focusedRoute: Route?
     var body: some View {
         HStack(spacing:0) {
@@ -21,8 +22,11 @@ struct RootWindowView: View {
                 if let error=model.persistenceError { Text(error).font(LingoTypography.body).foregroundStyle(LingoColors.danger).padding(LingoSpacing.s3) }
             }
         }.font(LingoTypography.body).foregroundStyle(LingoColors.textPrimary).background(LingoColors.surface)
+            .overlay(alignment:.topTrailing) { if model.syncing { HStack { ProgressView().controlSize(.small);Text("正在同步学习数据…") }.font(LingoTypography.supporting).padding(LingoSpacing.s3).background(LingoColors.surface).padding(LingoSpacing.s4).allowsHitTesting(false) } }
+            .overlay(alignment:.bottom) { if let notice=model.syncNotice { Text(notice).font(LingoTypography.supporting).padding(LingoSpacing.s3).background(LingoColors.surface).clipShape(RoundedRectangle(cornerRadius:LingoRadius.card)).padding(LingoSpacing.s4).allowsHitTesting(false) } }
             .ignoresSafeArea(.container,edges:.top)
-            .task { await model.startContent() }
+            .task { await model.syncNow();await model.startContent();model.watchSyncConnectivity();startupFinished=true }
+            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in if startupFinished { Task { await model.syncNow() } } }
             .onChange(of:model.route) { _,_ in model.lookup.close(allowResume:false);model.lookup.hideHover();model.refreshVocabulary() }
             .onChange(of:model.speed) { _,value in model.playback.rate=Float(value) }
             .alert("无法播放原句",isPresented:Binding(get:{model.replayError != nil},set:{if !$0 { model.replayError=nil }})) { Button("好") { model.replayError=nil } } message: { Text(model.replayError ?? "") }

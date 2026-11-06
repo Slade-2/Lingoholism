@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import LingoCore
+import OSLog
 
 enum Route: String, CaseIterable, Identifiable {
     case home, library, podcasts, video, word, audio, vocabulary, review, settings
@@ -43,6 +44,11 @@ enum Route: String, CaseIterable, Identifiable {
     @Published var autoFollow=true
     @Published var reminder=true
     @Published var lastSync="尚未同步"
+    @Published var syncStatus="尚未同步"
+    @Published var syncNotice: String?
+    @Published var syncing=false
+    private let syncLog=Logger(subsystem:"com.slade2.lingoholism.mac.v1",category:"R2Sync")
+    private var syncConnectivity: SyncConnectivityMonitor?
     @Published var r2Status="尚未测试"
     @Published var deepSeekStatus="尚未测试"
     @Published var r2Testing=false
@@ -133,6 +139,28 @@ enum Route: String, CaseIterable, Identifiable {
             let counts=try store.counts();words=counts.words;due=counts.due
             todayReview=try store.reviewSummary();vocabularyError=nil
         } catch { vocabularyError="词汇记录读取失败，请重试。" }
+    }
+    func syncNow() async {
+        guard !syncing,let store,!endpoint.isEmpty else { return }
+        syncing=true;syncStatus="正在同步学习数据…"
+        defer { syncing=false }
+        do {
+            let secrets=try await MacKeychainStore.loadAsync()
+            let transport=R2SyncTransport(configuration:R2Configuration(endpoint:endpoint,bucket:bucket),accessKeyID:secrets.accessKeyID,secretAccessKey:secrets.secretAccessKey)
+            try await R2SyncEngine(store:store,transport:transport,device:"mac").synchronize()
+            refreshVocabulary();try rebuildContent()
+            syncStatus="学习数据同步成功";syncNotice=syncStatus
+            syncLog.info("sync succeeded")
+        } catch {
+            syncStatus="学习数据同步失败：\(error.localizedDescription)";syncNotice=syncStatus
+            syncLog.error("sync failed: \(error.localizedDescription,privacy:.public)")
+        }
+        let notice=syncNotice
+        Task { try? await Task.sleep(nanoseconds:4_000_000_000);if syncNotice == notice { syncNotice=nil } }
+    }
+    func watchSyncConnectivity() {
+        guard syncConnectivity == nil else { return }
+        syncConnectivity=SyncConnectivityMonitor { [weak self] in Task { await self?.syncNow() } }
     }
     func star(_ word: VocabularyRecord) {
         do { try store?.setStarred(id:word.id,value:!word.starred);refreshVocabulary() }

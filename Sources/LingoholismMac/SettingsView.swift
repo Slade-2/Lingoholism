@@ -24,7 +24,14 @@ struct SettingsView: View {
                             if model.savedAccess || model.savedSecret { Button("清除 R2 密钥") { do { try model.saveConfiguration(access:"",secret:"",deepSeek:"",clearR2:true); message="R2 密钥已清除。" } catch { message=error.localizedDescription } }.buttonStyle(LingoButtonStyle()) }
                         }.padding(LingoSpacing.s4)
                         statusRow(model.r2Status)
-                        statusRow("最近成功同步：\(model.lastSync)")
+                        statusRow("资料库最近读取：\(model.lastSync)")
+                    }
+                    group("学习数据同步") {
+                        HStack {
+                            Button("立即同步") { Task { await model.syncNow() } }.buttonStyle(LingoButtonStyle(primary:true)).disabled(model.syncing)
+                            if model.syncing { ProgressView().controlSize(.small) }
+                        }.padding(LingoSpacing.s4)
+                        statusRow(model.syncStatus)
                     }
                     group("DeepSeek · 语境解释") {
                         fieldRow("API Key",detail:model.savedDeepSeek ? "已保存到 Keychain" : "尚未保存") { SecureField(model.savedDeepSeek ? "留空保留已存密钥" : "输入 DeepSeek API Key",text:$aiKey).textFieldStyle(.roundedBorder).frame(width:260) }

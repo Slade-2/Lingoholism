@@ -146,7 +146,7 @@ final class IOSFoundationTests: XCTestCase {
         try database.execute("ALTER TABLE local_media DROP COLUMN managed_filename");try database.execute("PRAGMA user_version=3")
         let migrated=try UserStore(url:url)
         XCTAssertEqual(try migrated.localContent().first?.bookmark,bookmark);XCTAssertNil(try migrated.localContent().first?.managedFilename)
-        XCTAssertEqual(try database.rows("PRAGMA user_version").first?["user_version"],"5")
+        XCTAssertEqual(try database.rows("PRAGMA user_version").first?["user_version"],"6")
     }
     @MainActor func testLearnUsesRealHistoryAndMetadataDurationIsNotPlayback() throws {
         let repo=try repository(directory())
