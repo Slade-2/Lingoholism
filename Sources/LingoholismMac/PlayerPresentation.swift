@@ -23,14 +23,17 @@ struct TranscriptProgressFill: NSViewRepresentable {
     let fraction: Double
     let remaining: Double
     let playing: Bool
+    let resetRevision: Int
     func makeNSView(context: Context) -> TranscriptFillView { TranscriptFillView() }
     func updateNSView(_ view: TranscriptFillView,context: Context) {
-        view.configure(fraction:fraction,remaining:remaining,playing:playing)
+        view.configure(fraction:fraction,remaining:remaining,playing:playing,resetRevision:resetRevision)
     }
 }
 final class TranscriptFillView: NSView {
     let fill=CALayer()
     private var fraction=0.0,remaining=0.0,playing=false
+    private var configured=false,resetRevision=0
+    private var frozenFraction=0.0,animationStart=0.0,animationDuration=0.0
     private var drawnSize=NSSize.zero
     override init(frame: NSRect) {
         super.init(frame:frame);wantsLayer=true
@@ -42,24 +45,45 @@ final class TranscriptFillView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func configure(fraction: Double,remaining: Double,playing: Bool) {
-        self.fraction=fraction;self.remaining=remaining;self.playing=playing;drawProgress()
+        let revision=configured && fraction<self.fraction ? resetRevision+1 : resetRevision
+        configure(fraction:fraction,remaining:remaining,playing:playing,resetRevision:revision)
+    }
+    func configure(fraction: Double,remaining: Double,playing: Bool,resetRevision: Int) {
+        let reset = !configured || self.resetRevision != resetRevision
+        let changed = self.fraction != fraction || self.remaining != remaining || self.playing != playing
+        let visual=visibleFraction()
+        self.fraction=fraction;self.remaining=remaining;self.playing=playing;self.resetRevision=resetRevision;configured=true
+        guard reset || changed else { return }
+        let target=min(1,max(0,fraction))
+        frozenFraction=reset ? target : max(target,visual)
+        drawProgress()
     }
     override func layout() {
         super.layout()
         // Scroll-follow changes origin, not size; it must not restart the fill animation.
-        if drawnSize != bounds.size { drawProgress() }
+        if drawnSize != bounds.size { frozenFraction=visibleFraction();drawProgress() }
+    }
+    private func visibleFraction() -> Double {
+        guard playing,animationDuration>0 else { return frozenFraction }
+        if let presentation=fill.presentation(),drawnSize.width>0 { return min(1,max(0,presentation.bounds.width/drawnSize.width)) }
+        return min(1,frozenFraction+(1-frozenFraction)*max(0,CACurrentMediaTime()-animationStart)/animationDuration)
     }
     private func drawProgress() {
         drawnSize=bounds.size
         fill.removeAllAnimations()
-        let start=bounds.width*min(1,max(0,fraction))
+        // Continue from the displayed width between clock ticks. A seek revision
+        // explicitly discards that continuity for both arriving and departing rows.
+        animationDuration=playing && fraction<1 ? max(0,remaining)*(1-frozenFraction)/(1-fraction) : 0
+        animationStart=CACurrentMediaTime()
+        let start=bounds.width*frozenFraction
         CATransaction.begin();CATransaction.setDisableActions(true)
         fill.position = .zero
-        fill.bounds=CGRect(x:0,y:0,width:playing && remaining>0 ? bounds.width : start,height:bounds.height)
+        fill.bounds=CGRect(x:0,y:0,width:animationDuration>0 ? bounds.width : start,height:bounds.height)
         CATransaction.commit()
-        if playing,remaining>0,bounds.width>0 {
+        if animationDuration>0,bounds.width>0 {
             let animation=CABasicAnimation(keyPath:"bounds.size.width")
-            animation.fromValue=start;animation.toValue=bounds.width;animation.duration=remaining
+            animation.fromValue=start;animation.toValue=bounds.width;animation.duration=animationDuration
+            animation.beginTime=fill.convertTime(animationStart,from:nil)
             animation.timingFunction=CAMediaTimingFunction(name:.linear)
             fill.add(animation,forKey:"cue-progress")
         }

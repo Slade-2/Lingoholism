@@ -149,7 +149,6 @@ struct TranscriptView: View {
     private let clock: PlaybackClock
     @State private var following=true
     @State private var instanceID=UUID().uuidString
-    @State private var previousIndex: Int?
     init(coordinator: PlaybackCoordinator) { self.coordinator=coordinator;clock=coordinator.clock }
     var body: some View {
         VStack(alignment:.leading,spacing:LingoSpacing.s2) {
@@ -180,18 +179,23 @@ struct TranscriptView: View {
                     }
                         .background(ScrollIntentObserver { following=false;model.lookup.hideHover() })
                         .onReceive(clock.$cueIndex.removeDuplicates()) { index in
-                            guard let index else { return }
-                            let animate=TranscriptFollowMotion.animate(from:previousIndex,to:index,playing:clock.playing)
-                            previousIndex=index
-                            guard following,model.autoFollow,coordinator.cues.indices.contains(index) else { return }
-                            if animate { withAnimation(.easeInOut(duration:TranscriptFollowMotion.duration)) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } }
-                            else { reader.scrollTo(coordinator.cues[index].id,anchor:.center) }
+                            follow(reader,index:index)
                         }
-                        .onChange(of:coordinator.item?.id) { _,_ in previousIndex=nil }
-                        .onChange(of:following) { _,value in if value,let index=clock.cueIndex,coordinator.cues.indices.contains(index) { withAnimation(.easeInOut(duration:TranscriptFollowMotion.duration)) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) } } }
+                        .onChange(of:following) { _,value in
+                            if value { follow(reader,index:TranscriptSubtitleFrame(position:clock.position,cues:coordinator.cues).index,requiresAutoFollow:false) }
+                        }
+                        .onChange(of:model.autoFollow) { _,value in
+                            guard value else { return }
+                            if !following { following=true }
+                            follow(reader,index:TranscriptSubtitleFrame(position:clock.position,cues:coordinator.cues).index,requiresAutoFollow:false)
+                        }
                 }
             }
         }.padding(LingoSpacing.s3)
+    }
+    private func follow(_ reader: ScrollViewProxy,index: Int?,requiresAutoFollow: Bool=true) {
+        guard following,(!requiresAutoFollow || model.autoFollow),let index,coordinator.cues.indices.contains(index) else { return }
+        withAnimation(.easeInOut(duration:TranscriptFollowMotion.duration)) { reader.scrollTo(coordinator.cues[index].id,anchor:.center) }
     }
 }
 /// Keep the 200ms clock out of the collection identity/layout graph.
@@ -206,7 +210,7 @@ private struct TranscriptCueBackground: View {
         let cue=frame.index == index ? frame.cue : nil
         let fraction=cue.map { PlayerSubtitleFrame.progress(position:clock.position,cue:$0) } ?? 0
         let remaining=cue.map { max(0,Double($0.endMs)/1000-clock.position)/Double(max(rate,0.01)) } ?? 0
-        TranscriptProgressFill(fraction:fraction,remaining:remaining,playing:clock.playing && !clock.buffering && cue != nil)
+        TranscriptProgressFill(fraction:fraction,remaining:remaining,playing:clock.playing && !clock.buffering && !clock.seeking && cue != nil,resetRevision:clock.seekRevision)
     }
 }
 enum TranscriptFollowMotion {

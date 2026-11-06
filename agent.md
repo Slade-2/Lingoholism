@@ -588,3 +588,11 @@
 - 真实 R2 只读基线/复查：根清单两次相同（audio/、sync/、video/ 三个空前缀，library.backup.json、library.json 两个 JSON 对象），无 sync/mac.json，其他对象未变。分支 App 首页显示 Keychain `-25291`；CUA 无法点击设置按钮；没有真实同步/快照，未记录为通过。R2Sync 日志类别无记录。
 - 重要偏差：先启动分支 App 后才发现 AppModel.reload 默认打开 live `Application Support/com.slade2.Lingoholism.v1/user.sqlite`，UserStore 会自动迁移；未预先复制，无法确认 live 库启动前 schema，不能排除自动迁移已触及 live 库。之后停止直接访问/迁移并关闭 App，未回滚。真实数据迁移行数核对未完成。详情与用户终验清单见 `Docs/I4-Test-Report.md`。
 - 未修改功能代码；播放器/字幕源文件不在提交改动范围。保留编译期既有 Combine/AppIntents 提示和 MacLookupTests Contacts/CoreData 4097 诊断，无测试失败。
+
+## 2026-11-06 · Mac 逐句字幕跟随与填充修复
+
+- 核对干净 `main=a3946988` 后创建 `codex/mac-transcript-fix`。仅改 `Sources/LingoholismMac/PlayerPage.swift` 与 `Sources/LingoholismMac/PlayerPresentation.swift`；iOS、LingoCore、正式构建入口及其他功能未改。
+- Mac 句号变化统一经同一跟随函数按 0.25 秒 easeInOut 居中滚动；following 开启与 autoFollow 由关到开时按当前位置计算句号并跟随。保留手动滚动暂停及回到当前句。现有测试仍引用旧 `TranscriptFollowMotion.animate` 和三参数填充配置，因此保留动画 helper 供原测试调用，并提供兼容重载；播放器路径始终传 `clock.seekRevision`。
+- 填充改为 seek 期间暂停，revision 变化时以目标进度重置；常规时从 presentation layer 读取显示宽度并取目标进度与显示进度的较大值。保留仅尺寸变化时重绘。
+- 验证：`swift test` 145/145；Mac Debug `clean build` 成功，产物位于 `build/QA/MacTranscriptFix/DerivedData/Build/Products/Debug/Lingoholism.app`。测试只覆盖现有自动化/合成场景，未在真实媒体内容的实际 App GUI 中验收；未运行 12 种跟随定位与 seek 专项。测试日志包含 Contacts/CoreData `4097` 诊断但无测试失败；构建未出现 `-25291`。构建有现存 Combine/Keychain deprecation 与已签名 XPC 未 strip 警告，未处理范围外内容。
+- 一次初始全量测试因旧测试引用 helper / configure 旧签名而编译失败；按现有引用保留兼容入口后全量通过。未改测试文件、构建脚本或签名内容。
